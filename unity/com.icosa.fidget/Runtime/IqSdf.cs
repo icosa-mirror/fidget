@@ -52,7 +52,12 @@ namespace Icosa.Fidget
             var q=abs(p)-b;
             return boxDistance(q);
         }
-        private static Expression boxDistance(Expression3 q) => length(max(q,0))+min(max(q.x,max(q.y,q.z)),0);
+        private static Expression boxDistance(Expression3 q)
+        {
+            var faceDistance = max(q.x, max(q.y, q.z));
+            // The inactive length term has an undefined gradient at zero.
+            return choose(faceDistance.GreaterThan(0), length(max(q, 0)), faceDistance);
+        }
         public static Expression sdRoundBox(Expression3 p,Expression3 b,Expression r) => sdBox(p,b-r)-r;
         public static Expression sdBoxFrame(Expression3 p,Expression3 b,Expression e)
         {
@@ -113,8 +118,10 @@ namespace Icosa.Fidget
         }
         public static Expression sdCappedCylinder(Expression3 p,Expression r,Expression h)
         {
-            var d=abs(new Expression2(length(p.xz),p.y))-new Expression2(r,h);
-            return min(max(d.x,d.y),0)+length(max(d,0));
+            var d = new Expression2(length(p.xz) - r, abs(p.y) - h);
+            // Euclidean distance to the rim is needed outside both surfaces.
+            // Everywhere else use the selected face's distance and gradient.
+            return choose(min(d.x, d.y).GreaterThan(0), length(d), max(d.x, d.y));
         }
         public static Expression sdCappedCylinder(Expression3 p,Expression3 a,Expression3 b,Expression r)
         {

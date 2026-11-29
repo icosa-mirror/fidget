@@ -88,6 +88,76 @@ static partial class ShapeLibraryChecks
         NativeIqMesh(s,IqSdf.opExtrusion(p,q => IqSdf.sdEllipse(q,new Expression2(0.7f,0.4f)),0.2f),"extruded ellipse");
         NativeIqMesh(s,IqSdf.opTwist(q => IqSdf.sdBox(q,new Expression3(0.5f,0.7f,0.4f)),p,0.7f),"twisted box");
         Console.WriteLine($"PASS: IQ {overloads} overloads compiled natively; {probes} finite probes; independent distance/closest-point checks; six native meshes with surface normals");
+        CheckSharpPrimitiveMeshes(s);
+    }
+
+    static void CheckSharpPrimitiveMeshes(ShapeBuilder builder)
+    {
+        var rim = Enumerable.Range(0, 64).Select(i =>
+        {
+            float angle = i * MathF.Tau / 64;
+            var normal = new Vector3(MathF.Cos(angle), 1, MathF.Sin(angle));
+            return (point: normal * 0.5f, normal);
+        }).ToArray();
+        var edge = Enumerable.Range(-7, 15).Select(i =>
+            (point: new Vector3(0.5f, 0.5f, i * 0.05f), normal: new Vector3(1, 1, 0))).ToArray();
+        foreach (float phase in new[] { 0f, 0.006f })
+        {
+            CheckSharpEdge(builder, builder.CylinderExact(0.5f, 0.5f), rim, phase, "cylinder rim");
+            CheckSharpEdge(builder, builder.BoxExact(new Expression3(0.5f)), edge, phase, "box edge");
+        }
+        Console.WriteLine("PASS: exact cylinder rim and box edge at depth 7 across two grid offsets");
+    }
+
+    static unsafe void CheckSharpEdge(ShapeBuilder builder, Expression field,
+        (Vector3 point, Vector3 normal)[] probes, float phase, string name)
+    {
+        using var shape = builder.Compile(field);
+        var mesher = shape.CreateMesher();
+        IntPtr mesh = IntPtr.Zero;
+        try
+        {
+            var offset = new Vector3(phase, phase * 0.37f, -phase * 0.2f);
+            var extent = new Vector3(1.3f, 1.24f, 1.3f);
+            var bounds = new Native.Bounds { Min = offset - extent, Max = offset + extent };
+            var options = new Native.Sampling { Depth = 7, MaxCells = 1_000_000, RegularBounds = 1 };
+            Native.Check(Native.fidget_mesher_sample_v3(mesher, null, 0, in bounds, options, out _, out mesh), name);
+            Native.Check(Native.fidget_mesh_get_counts(mesh, out var counts), name + " counts");
+            var vertices = new Vector3[counts.Vertices];
+            var indices = new uint[counts.Indices];
+            fixed (Vector3* positions = vertices)
+            fixed (uint* triangles = indices)
+                Native.Check(Native.fidget_mesh_copy_to(mesh, positions, counts.Vertices, triangles, counts.Indices, out _), name + " buffers");
+
+            foreach (var (point, normal) in probes)
+            {
+                var direction = -normal.normalized;
+                var origin = point - direction * 0.05f;
+                float hit = float.PositiveInfinity;
+                for (int i = 0; i < indices.Length; i += 3)
+                {
+                    var a = vertices[indices[i]];
+                    var e1 = vertices[indices[i + 1]] - a;
+                    var e2 = vertices[indices[i + 2]] - a;
+                    var cross = Vector3.Cross(direction, e2);
+                    float determinant = Vector3.Dot(e1, cross);
+                    if (MathF.Abs(determinant) < 1e-10f) continue;
+                    var relative = origin - a;
+                    float u = Vector3.Dot(relative, cross) / determinant;
+                    var q = Vector3.Cross(relative, e1);
+                    float v = Vector3.Dot(direction, q) / determinant;
+                    if (u < -1e-5f || v < -1e-5f || u + v > 1.00001f) continue;
+                    float t = Vector3.Dot(e2, q) / determinant;
+                    if (t >= 0) hit = MathF.Min(hit, t);
+                }
+                Approx(hit, 0.05f, 0.002f, $"{name} at {point}, grid offset {phase}");
+            }
+        }
+        finally
+        {
+            Native.fidget_mesh_free(mesh);
+            Native.fidget_mesher_free(mesher);
+        }
     }
     static void Approx(float a,float b,float tolerance,string name)
     {
