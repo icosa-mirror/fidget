@@ -5,6 +5,7 @@ namespace Icosa.Fidget
     /// <summary>A shape component: define its expression once and update ordinary typed properties.</summary>
     public abstract class FidgetMesh<T> : FidgetMesh where T : FidgetMesh<T>
     {
+        [Header("Mesh Setup")]
         [Tooltip("Local-space region to mesh. Configure before enabling the component, or call Rebuild.")]
         public Bounds Bounds = new Bounds(Vector3.zero, Vector3.one * 2);
         public MeshNormals Normals = MeshNormals.Surface;
@@ -17,7 +18,7 @@ namespace Icosa.Fidget
         public void Rebuild()
         {
             if (!(this is T model)) throw new System.InvalidOperationException($"The type argument must match the component: {GetType().Name}.");
-            var settings = new MeshSettings(Bounds, Detail, Normals, FeatureSpacing, CellBudget, AdaptivePlanes) { SurfaceError = this.SurfaceError };
+            var settings = CreateMeshSettings();
             settings.Validate();
             var builder = new ShapeBuilder<T>();
             var shape = builder.Compile(Define(builder));
@@ -33,7 +34,7 @@ namespace Icosa.Fidget
             if (ReferenceEquals(source, this)) throw new System.ArgumentException("A component cannot share its own definition.", nameof(source));
             if (source._definition == null) source.Rebuild();
             var shape = source._definition.Retain();
-            try { Initialize(shape, (T)this, new MeshSettings(Bounds, Detail, Normals, FeatureSpacing, CellBudget, AdaptivePlanes) { SurfaceError = this.SurfaceError }); }
+            try { Initialize(shape, (T)this, CreateMeshSettings()); }
             catch { shape.Dispose(); throw; }
             _definition = shape;
         }
@@ -53,6 +54,7 @@ namespace Icosa.Fidget
                 instance.FeatureSpacing = FeatureSpacing;
                 instance.CellBudget = CellBudget;
                 instance.AdaptivePlanes = AdaptivePlanes;
+                instance.RegularBounds = RegularBounds;
                 instance.SurfaceError = SurfaceError;
                 instance.Normals = Normals;
                 instance.ShareDefinition((T)this);
@@ -67,6 +69,10 @@ namespace Icosa.Fidget
                 throw;
             }
         }
+
+        private MeshSettings CreateMeshSettings() =>
+            new MeshSettings(Bounds, Detail, Normals, FeatureSpacing, CellBudget, AdaptivePlanes)
+            { SurfaceError = this.SurfaceError, RegularBounds = this.RegularBounds };
 
         protected override void OnEnable()
         {
