@@ -20,8 +20,8 @@ Applications should normally use the [Unity API](../unity/com.icosa.fidget/READM
 3. `fidget_mesher_generate` takes parameter values, explicit bounds, and depth
    (1 through 8). It produces a native mesh synchronously using the shared
    thread pool. `fidget_mesher_sample_v3` can clip the shape to the input bounds
-   and sample within a centered cube padded by 1%. Builds with a cell budget
-   use the calling thread.
+   and sample within a centered cube padded by 1%. Budgeted and adaptive
+   builds also use the shared thread pool and share one cell limit per build.
 4. Optionally call `fidget_mesh_prepare_surface_normals` before querying counts.
    It selects a branch trace at each triangle centroid and evaluates that
    branch's gradients at the corners. Singular corners use the face-interior

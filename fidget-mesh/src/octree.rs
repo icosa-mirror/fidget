@@ -23,7 +23,10 @@ use fidget_core::{
     },
     types::Grad,
 };
-use std::collections::VecDeque;
+use std::{
+    collections::VecDeque,
+    sync::atomic::{AtomicU32, Ordering},
+};
 
 type PatchTest<F> = fn(
     &mut GradientWorkspace,
@@ -49,6 +52,17 @@ pub struct BuildStats {
     pub curved_leaves: u32,
     /// Parent merges that passed a surface check over curved descendants.
     pub curved_merges: u32,
+}
+
+impl std::ops::AddAssign for BuildStats {
+    fn add_assign(&mut self, rhs: Self) {
+        self.visited += rhs.visited;
+        self.interval_rejections += rhs.interval_rejections;
+        self.finest_leaves += rhs.finest_leaves;
+        self.planar_leaves += rhs.planar_leaves;
+        self.curved_leaves += rhs.curved_leaves;
+        self.curved_merges += rhs.curved_merges;
+    }
 }
 
 /// A build stopped before it had a complete tree.
@@ -99,7 +113,7 @@ impl Octree {
         Some(out)
     }
 
-    /// Builds on the calling thread, visiting at most `max_cells` cells.
+    /// Builds with the configured thread pool, visiting at most `max_cells` cells.
     /// Uses the depth, transform and cancellation token from `settings`.
     /// Interrupted builds discard partial geometry and return their counters.
     pub fn build_with_budget<F: Function + RenderHints + Clone>(
@@ -110,7 +124,7 @@ impl Octree {
         Self::build_budgeted_inner(b, settings, max_cells, None, None)
     }
 
-    /// Experimental single-threaded VM sampler. A region can terminate early
+    /// Experimental VM sampler. A region can terminate early
     /// when its simplified tape describes a plane. Other regions use the
     /// same interval pruning and finest-depth search as the fixed-depth path.
     pub fn build_adaptive_planes(
@@ -196,11 +210,32 @@ impl Octree {
         builder.max_cells = max_cells;
         builder.plane = plane;
         builder.surface = surface;
-        if !builder.recurse::<true>(
-            &mut eval,
-            CellIndex::default(),
-            &mut LeafHermiteData::default(),
-        ) {
+        let remaining = AtomicU32::new(max_cells);
+        let completed = if let Some(threads) =
+            settings.threads.filter(|pool| pool.thread_count() > 1)
+        {
+            // Up to 64 subtrees for load balancing, without repeatedly copying
+            // large subtrees on the way back up a deep octree.
+            let split_depth = if threads.thread_count() <= 4 { 1 } else { 2 };
+            builder.parallel = Some(ParallelBudget {
+                remaining: &remaining,
+                split_depth,
+            });
+            threads.run(|| {
+                builder.recurse::<true>(
+                    &mut eval,
+                    CellIndex::default(),
+                    &mut LeafHermiteData::default(),
+                )
+            })
+        } else {
+            builder.recurse::<true>(
+                &mut eval,
+                CellIndex::default(),
+                &mut LeafHermiteData::default(),
+            )
+        };
+        if !completed {
             return Err(if builder.cancel.is_cancelled() {
                 BuildInterrupted::Cancelled(builder.stats)
             } else {
@@ -322,39 +357,14 @@ impl Octree {
                 .collect::<Option<Vec<_>>>()
         })?;
 
-        // Copy hermite data into arrays, and compute cumulative offsets
-        let mut cell_offsets = vec![root.cells.len()];
-        let mut vert_offsets = vec![0];
-        for o in &out {
+        root.cells
+            .reserve(out.iter().map(|o| o.octree.cells.len()).sum());
+        root.verts
+            .reserve(out.iter().map(|o| o.octree.verts.len()).sum());
+        for o in out {
             let (i, j) = o.cell.index.unwrap();
             hermites[i][j as usize] = o.hermite;
-            let c = cell_offsets.last().unwrap() + o.octree.cells.len();
-            cell_offsets.push(c);
-            let v = vert_offsets.last().unwrap() + o.octree.verts.len();
-            vert_offsets.push(v);
-        }
-        root.cells.reserve(*cell_offsets.last().unwrap());
-        root.verts.reserve(*vert_offsets.last().unwrap());
-
-        for (i, o) in out.into_iter().enumerate() {
-            assert_eq!(cell_offsets[i], root.cells.len());
-            assert_eq!(vert_offsets[i], root.verts.len());
-            let remap_cell = |c| match c {
-                Cell::Leaf(Leaf { mask, index }) => Cell::Leaf(Leaf {
-                    mask,
-                    index: index + vert_offsets[i],
-                }),
-                Cell::Branch { index } => Cell::Branch {
-                    index: index + cell_offsets[i],
-                },
-                Cell::Full | Cell::Empty => c,
-                Cell::Invalid => panic!(),
-            };
-            root.cells.extend(
-                o.octree.cells.into_iter().map(|cs| cs.map(remap_cell)),
-            );
-            root.verts.extend(o.octree.verts);
-            root[o.cell] = remap_cell(o.octree.root);
+            root.append_subtree(o.cell, o.octree);
         }
 
         // Walk back up the tree, merging cells as we go
@@ -370,6 +380,26 @@ impl Octree {
             );
         }
         Some(root)
+    }
+
+    fn append_subtree(&mut self, cell: CellIndex<3>, subtree: Self) {
+        let cell_offset = self.cells.len();
+        let vert_offset = self.verts.len();
+        let remap = |c| match c {
+            Cell::Leaf(Leaf { mask, index }) => Cell::Leaf(Leaf {
+                mask,
+                index: index + vert_offset,
+            }),
+            Cell::Branch { index } => Cell::Branch {
+                index: index + cell_offset,
+            },
+            Cell::Full | Cell::Empty => c,
+            Cell::Invalid => panic!("cannot append an incomplete subtree"),
+        };
+        self.cells
+            .extend(subtree.cells.into_iter().map(|cs| cs.map(remap)));
+        self.verts.extend(subtree.verts);
+        self[cell] = remap(subtree.root);
     }
 
     /// Recursively walks the dual of the octree, building a mesh
@@ -627,16 +657,24 @@ impl std::ops::IndexMut<CellIndex<3>> for Octree {
     }
 }
 
+#[derive(Clone, Copy)]
+struct ParallelBudget<'a> {
+    remaining: &'a AtomicU32,
+    split_depth: usize,
+}
+
 /// Data structure for an under-construction octree
 pub(crate) struct OctreeBuilder<'a, F: Function + RenderHints> {
     /// In-construction octree
     pub(crate) octree: Octree,
 
     // Values stolen from settings
+    settings: &'a Settings<'a>,
     cancel: fidget_core::render::CancelToken,
     world_to_model: Option<&'a nalgebra::Matrix4<f32>>,
     max_depth: u8,
     max_cells: u32,
+    parallel: Option<ParallelBudget<'a>>,
     stats: BuildStats,
     plane: Option<fn(&F) -> bool>,
     surface: Option<(f32, PatchTest<F>)>,
@@ -655,7 +693,7 @@ pub(crate) struct OctreeBuilder<'a, F: Function + RenderHints> {
 impl<'a, F: Function + RenderHints> OctreeBuilder<'a, F> {
     /// Builds a new octree builder, which allocates data for 8 root cells
     pub(crate) fn new(
-        settings: &'a Settings,
+        settings: &'a Settings<'a>,
         vars: &'a ShapeVars<f32>,
     ) -> Self {
         let world_to_model =
@@ -667,9 +705,11 @@ impl<'a, F: Function + RenderHints> OctreeBuilder<'a, F> {
         Self {
             octree: Octree::new(),
 
+            settings,
             cancel: settings.cancel.clone(),
             max_depth: settings.depth,
             max_cells: 0,
+            parallel: None,
             stats: BuildStats::default(),
             plane: None,
             surface: None,
@@ -705,7 +745,19 @@ impl<'a, F: Function + RenderHints> OctreeBuilder<'a, F> {
             return false;
         }
         if BUDGETED {
-            if self.stats.visited == self.max_cells {
+            let has_budget = if let Some(parallel) = self.parallel {
+                parallel
+                    .remaining
+                    .try_update(
+                        Ordering::Relaxed,
+                        Ordering::Relaxed,
+                        |remaining| remaining.checked_sub(1),
+                    )
+                    .is_ok()
+            } else {
+                self.stats.visited < self.max_cells
+            };
+            if !has_budget {
                 return false;
             }
             self.stats.visited += 1;
@@ -788,14 +840,29 @@ impl<'a, F: Function + RenderHints> OctreeBuilder<'a, F> {
                 self.octree.cells.push([Cell::Invalid; 8]);
                 let mut hermite_child = [LeafHermiteData::default(); 8];
                 let curved_before = self.stats.curved_leaves;
-                for i in Corner::<3>::iter() {
-                    let cell = cell.child(index, i);
-                    if !self.recurse::<BUDGETED>(
+                if BUDGETED
+                    && let Some(parallel) = self.parallel
+                    && cell.depth < parallel.split_depth
+                {
+                    if !self.recurse_parallel(
                         sub_tape,
                         cell,
-                        &mut hermite_child[i.index()],
+                        index,
+                        &mut hermite_child,
+                        parallel,
                     ) {
                         return false;
+                    }
+                } else {
+                    for i in Corner::<3>::iter() {
+                        let cell = cell.child(index, i);
+                        if !self.recurse::<BUDGETED>(
+                            sub_tape,
+                            cell,
+                            &mut hermite_child[i.index()],
+                        ) {
+                            return false;
+                        }
                     }
                 }
 
@@ -814,6 +881,58 @@ impl<'a, F: Function + RenderHints> OctreeBuilder<'a, F> {
                 }
             }
         };
+        true
+    }
+
+    fn recurse_parallel(
+        &mut self,
+        eval: &RenderHandle<F>,
+        parent: CellIndex<3>,
+        index: usize,
+        hermites: &mut [LeafHermiteData; 8],
+        parallel: ParallelBudget<'a>,
+    ) -> bool {
+        use rayon::prelude::*;
+        let settings = self.settings;
+        let vars = self.vars;
+        let plane = self.plane;
+        let surface = self.surface;
+        let children: Vec<_> = (0..8)
+            .into_par_iter()
+            .map(|corner| {
+                let cell = parent.child(index, Corner::new(corner));
+                let mut builder = Self::new(settings, vars);
+                builder.parallel = Some(parallel);
+                builder.plane = plane;
+                builder.surface = surface;
+                let mut hermite = LeafHermiteData::default();
+                let local = CellIndex {
+                    index: None,
+                    ..cell
+                };
+                let completed = builder.recurse::<true>(
+                    &mut eval.clone(),
+                    local,
+                    &mut hermite,
+                );
+                (cell, hermite, builder.octree, builder.stats, completed)
+            })
+            .collect();
+
+        // Count all completed work, including cells visited by jobs that ran
+        // before another subtree exhausted the shared budget.
+        for (_, _, _, stats, _) in &children {
+            self.stats += *stats;
+        }
+        if children.iter().any(|(_, _, _, _, complete)| !complete) {
+            return false;
+        }
+        for (i, (cell, hermite, subtree, _, _)) in
+            children.into_iter().enumerate()
+        {
+            hermites[i] = hermite;
+            self.octree.append_subtree(cell, subtree);
+        }
         true
     }
 
@@ -1719,6 +1838,69 @@ mod test {
         settings.cancel.clone().cancel();
         assert!(matches!(
             Octree::build_with_budget(&shape, &settings, 9),
+            Err(BuildInterrupted::Cancelled(BuildStats { visited: 0, .. }))
+        ));
+    }
+
+    #[test]
+    fn parallel_sampling_matches_serial_and_shares_one_budget() {
+        let pool = ThreadPool::Custom(
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(5)
+                .build()
+                .unwrap(),
+        );
+        let settings = Settings {
+            depth: 6,
+            threads: None,
+            ..Default::default()
+        };
+        let parallel = Settings {
+            threads: Some(&pool),
+            cancel: Default::default(),
+            ..settings
+        };
+        let cylinder = ((Tree::x().square() + Tree::z().square()).sqrt()
+            - 0.47)
+            .max(Tree::y().abs() - 0.33);
+        let shape = tree_to_shape(cylinder);
+
+        for mode in 0..3 {
+            let build = |settings, limit| match mode {
+                0 => Octree::build_with_budget(&shape, settings, limit),
+                1 => Octree::build_adaptive_planes(&shape, settings, limit),
+                _ => Octree::build_with_surface_error(
+                    &shape, settings, limit, 0.008,
+                ),
+            };
+            let (serial, work) = build(&settings, 200_000).unwrap();
+            let limit = work.visited;
+            let (threaded, threaded_work) = build(&parallel, limit).unwrap();
+            assert_eq!(threaded_work.visited, limit);
+            assert_eq!(
+                threaded_work.interval_rejections,
+                work.interval_rejections
+            );
+            assert_eq!(threaded_work.finest_leaves, work.finest_leaves);
+            assert_eq!(threaded_work.planar_leaves, work.planar_leaves);
+            assert_eq!(threaded_work.curved_leaves, work.curved_leaves);
+            assert_eq!(threaded_work.curved_merges, work.curved_merges);
+            let serial = serial.walk_dual();
+            let threaded = threaded.walk_dual();
+            assert_eq!(threaded.vertices, serial.vertices);
+            assert_eq!(threaded.triangles, serial.triangles);
+            for limit in [0, 8, limit - 1] {
+                match build(&parallel, limit) {
+                    Err(BuildInterrupted::CellBudget(work)) => {
+                        assert_eq!(work.visited, limit)
+                    }
+                    _ => panic!("expected budget exhaustion at {limit}"),
+                }
+            }
+        }
+        parallel.cancel.cancel();
+        assert!(matches!(
+            Octree::build_with_budget(&shape, &parallel, 1000),
             Err(BuildInterrupted::Cancelled(BuildStats { visited: 0, .. }))
         ));
     }
