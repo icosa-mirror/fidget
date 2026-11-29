@@ -2,8 +2,11 @@
 use crate::{
     FidgetBounds, FidgetMesh, INVALID_ARGUMENT, MESH_FAILED, OK, PANIC,
 };
-use fidget_core::{context::Tree, shape::ShapeVars, var::Var, vm::VmShape};
+use fidget_core::{
+    context::Tree, render::ThreadPool, shape::ShapeVars, var::Var, vm::VmShape,
+};
 use fidget_mesh::{BuildInterrupted, BuildStats, Octree, Settings};
+use fidget_shapes::types::Vec3;
 use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     ptr,
@@ -22,6 +25,7 @@ pub struct FidgetNode {
 }
 
 struct Compiled {
+    tree: Tree,
     shape: VmShape,
     parameters: Vec<Var>,
 }
@@ -32,6 +36,7 @@ pub struct FidgetShape(Arc<Compiled>);
 /// Single-caller mesher with reusable parameter storage.
 pub struct FidgetMesher {
     compiled: Arc<Compiled>,
+    clipped: Option<(FidgetBounds, VmShape)>,
     values: ShapeVars<f32>,
     surface: crate::surface::SurfaceWorkspace,
 }
@@ -65,6 +70,12 @@ impl From<BuildStats> for FidgetSamplingStats {
 pub struct FidgetSamplingV2 {
     sampling: FidgetSampling,
     surface_error: f32,
+}
+
+#[repr(C)]
+pub struct FidgetSamplingV3 {
+    sampling: FidgetSamplingV2,
+    regular_bounds: u32,
 }
 
 #[repr(C)]
@@ -121,8 +132,10 @@ fn compile(nodes: &[FidgetNode], parameter_count: u32) -> Option<FidgetShape> {
         };
         trees.push(t);
     }
+    let tree = trees.pop()?;
     Some(FidgetShape(Arc::new(Compiled {
-        shape: VmShape::from(trees.pop()?),
+        shape: VmShape::from(tree.clone()),
+        tree,
         parameters,
     })))
 }
@@ -196,6 +209,7 @@ pub unsafe extern "C" fn fidget_mesher_create(
         }
         Box::new(FidgetMesher {
             compiled: shape.0.clone(),
+            clipped: None,
             values,
             surface: Default::default(),
         })
@@ -316,6 +330,39 @@ pub unsafe extern "C" fn fidget_mesher_sample_v2(
     stats: *mut FidgetSamplingReport,
     out: *mut *mut FidgetMesh,
 ) -> i32 {
+    unsafe {
+        fidget_mesher_sample_v3(
+            mesher,
+            values,
+            count,
+            bounds,
+            FidgetSamplingV3 {
+                sampling: options,
+                regular_bounds: 0,
+            },
+            stats,
+            out,
+        )
+    }
+}
+
+/// Optional Halfspace-style clipping and cubic sampling around the given bounds.
+/// # Safety
+/// The pointer requirements are the same as [`fidget_mesher_sample_v2`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fidget_mesher_sample_v3(
+    mesher: *mut FidgetMesher,
+    values: *const f32,
+    count: u32,
+    bounds: *const FidgetBounds,
+    options: FidgetSamplingV3,
+    stats: *mut FidgetSamplingReport,
+    out: *mut *mut FidgetMesh,
+) -> i32 {
+    let FidgetSamplingV3 {
+        sampling: options,
+        regular_bounds,
+    } = options;
     let FidgetSamplingV2 {
         sampling,
         surface_error,
@@ -342,6 +389,7 @@ pub unsafe extern "C" fn fidget_mesher_sample_v2(
         || (count != 0 && values.is_null())
         || !(1..=11).contains(&depth)
         || planar > 1
+        || regular_bounds > 1
         || !surface_error.is_finite()
         || surface_error < 0.0
         || ((depth > 8 || planar == 1 || surface_error > 0.0) && max_cells == 0)
@@ -368,19 +416,53 @@ pub unsafe extern "C" fn fidget_mesher_sample_v2(
         transform[(axis, axis)] = extent;
         transform[(axis, 3)] = center;
     }
+    let regular = regular_bounds == 1;
+    if regular {
+        let extent = (0..3)
+            .map(|axis| transform[(axis, axis)])
+            .fold(0.0f32, f32::max)
+            * 1.01;
+        if !extent.is_finite()
+            || (0..3).any(|axis| {
+                let center = transform[(axis, 3)];
+                !(center - extent).is_finite() || !(center + extent).is_finite()
+            })
+        {
+            return INVALID_ARGUMENT;
+        }
+        for axis in 0..3 {
+            transform[(axis, axis)] = extent;
+        }
+    }
     match catch_unwind(AssertUnwindSafe(|| {
         for (var, value) in mesher.compiled.parameters.iter().zip(values) {
             mesher.values.insert(var.index().unwrap(), *value);
         }
-        let bound = mesher
-            .compiled
-            .shape
-            .bind(&mesher.values)
-            .map_err(|_| MESH_FAILED)?;
+        let shape = if regular {
+            if mesher
+                .clipped
+                .as_ref()
+                .is_none_or(|(cached, _)| cached != bounds)
+            {
+                let [lx, ly, lz] = bounds.min;
+                let [ux, uy, uz] = bounds.max;
+                let clip = Tree::from(fidget_shapes::Box {
+                    lower: Vec3::new(lx, ly, lz),
+                    upper: Vec3::new(ux, uy, uz),
+                });
+                let clipped =
+                    VmShape::from(mesher.compiled.tree.clone().max(clip));
+                mesher.clipped = Some((*bounds, clipped));
+            }
+            &mesher.clipped.as_ref().unwrap().1
+        } else {
+            &mesher.compiled.shape
+        };
+        let bound = shape.bind(&mesher.values).map_err(|_| MESH_FAILED)?;
         let settings = Settings {
             depth: depth as u8,
             world_to_model: transform,
-            threads: None,
+            threads: (regular && max_cells == 0).then_some(&ThreadPool::Global),
             ..Default::default()
         };
         let octree = if max_cells == 0 {
@@ -420,6 +502,7 @@ pub unsafe extern "C" fn fidget_mesher_sample_v2(
         Ok(Box::new(FidgetMesh {
             mesh,
             normals: None,
+            clipped: regular,
         }))
     })) {
         Ok(Ok(mesh)) => {
@@ -457,11 +540,17 @@ pub unsafe extern "C" fn fidget_mesh_prepare_surface_normals(
     let Some(mesh) = (unsafe { mesh.as_mut() }) else {
         return INVALID_ARGUMENT;
     };
+    let shape = if mesh.clipped {
+        let Some((_, shape)) = &mesher.clipped else {
+            return MESH_FAILED;
+        };
+        shape
+    } else {
+        &mesher.compiled.shape
+    };
     match catch_unwind(AssertUnwindSafe(|| {
         let input = std::mem::take(&mut mesh.mesh);
-        mesher
-            .surface
-            .prepare(&mesher.compiled.shape, &mesher.values, input)
+        mesher.surface.prepare(shape, &mesher.values, input)
     })) {
         Ok(Some((prepared, normals))) => {
             mesh.mesh = prepared;

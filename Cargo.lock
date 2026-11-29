@@ -1654,6 +1654,7 @@ version = "0.1.0"
 dependencies = [
  "fidget-core",
  "fidget-mesh",
+ "fidget-shapes",
  "nalgebra",
  "workspace-hack",
 ]

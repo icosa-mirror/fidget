@@ -13,6 +13,8 @@ namespace Icosa.Fidget
         [Range(1, MeshSettings.MaxDepth)] public int Detail = 6;
         [Tooltip("Sets the finest cell size in local units and selects Detail automatically. Zero uses the Detail slider.")]
         [Min(0)] public float FeatureSpacing;
+        [Tooltip("Clip to the configured bounds and sample in a centered cube padded by 1%.")]
+        public bool RegularBounds = true;
 
         [Header("Adaptive Sampling")]
         [Tooltip("With Surface Error at zero, enable this to stop early on eligible flat patches.")]
@@ -34,6 +36,7 @@ namespace Icosa.Fidget
         private int _scheduledDepth;
         private int _scheduledBudget;
         private bool _scheduledAdaptivePlanes;
+        private bool _scheduledRegularBounds;
         private float _scheduledSurfaceError;
 
         /// <summary>Transfers ownership of shape to this component. Use MeshStream directly to share a shape between objects.</summary>
@@ -50,6 +53,7 @@ namespace Icosa.Fidget
             FeatureSpacing = settings.FeatureSpacing;
             CellBudget = settings.CellBudget;
             AdaptivePlanes = settings.AdaptivePlanes;
+            RegularBounds = settings.RegularBounds;
             SurfaceError = settings.SurfaceError;
             Parameters = shape.CreateParameters();
             _requested = true;
@@ -88,10 +92,12 @@ namespace Icosa.Fidget
             _settings.FeatureSpacing = FeatureSpacing;
             _settings.CellBudget = CellBudget;
             _settings.AdaptivePlanes = AdaptivePlanes;
+            _settings.RegularBounds = RegularBounds;
             _settings.SurfaceError = SurfaceError;
             int depth = _settings.SamplingDepth;
             int budget = _settings.BudgetFor(depth);
-            if (depth != _scheduledDepth || budget != _scheduledBudget || AdaptivePlanes != _scheduledAdaptivePlanes || SurfaceError != _scheduledSurfaceError) _requested = true;
+            if (depth != _scheduledDepth || budget != _scheduledBudget || AdaptivePlanes != _scheduledAdaptivePlanes ||
+                RegularBounds != _scheduledRegularBounds || SurfaceError != _scheduledSurfaceError) _requested = true;
             bool wasPending = Stream.IsPending;
             Stream.TryApply();
             if (wasPending && !Stream.IsPending && Stream.CellBudgetExceeded)
@@ -104,6 +110,7 @@ namespace Icosa.Fidget
                 _scheduledDepth = depth;
                 _scheduledBudget = budget;
                 _scheduledAdaptivePlanes = AdaptivePlanes;
+                _scheduledRegularBounds = RegularBounds;
                 _scheduledSurfaceError = SurfaceError;
                 _requested = false;
             }

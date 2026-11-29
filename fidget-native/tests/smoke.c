@@ -79,6 +79,29 @@ static int parameterized_shape(void) {
     sampling.planar = 2;
     CHECK(fidget_mesher_sample(a, &tiny, 1, &domain, sampling, &work, &invalid) == FIDGET_INVALID_ARGUMENT);
     CHECK(invalid == NULL && work.visited == 0);
+    FidgetBounds crop = {{0,-1,-0.5f}, {4,1,0.5f}}, clipped_bounds;
+    FidgetSamplingV3 clipped = {{{6, 0, 0}, 0}, 1};
+    float large_radius = 10.0f;
+    CHECK(fidget_mesher_sample_v3(a, &large_radius, 1, &crop, clipped, &report, &fine) == FIDGET_OK);
+    CHECK(fidget_mesh_prepare_surface_normals(a, fine) == FIDGET_OK);
+    CHECK(fidget_mesh_get_counts(fine, &fine_counts) == FIDGET_OK && fine_counts.index_count > 0);
+    float *vertices = malloc(fine_counts.vertex_count * 3 * sizeof(float));
+    uint32_t *indices = malloc(fine_counts.index_count * sizeof(uint32_t));
+    CHECK(vertices && indices);
+    CHECK(fidget_mesh_copy_to(fine, vertices, fine_counts.vertex_count, indices, fine_counts.index_count,
+                              &clipped_bounds) == FIDGET_OK);
+    for (int axis = 0; axis < 3; ++axis) {
+        CHECK(fabsf(clipped_bounds.min[axis] - crop.min[axis]) < 0.002f);
+        CHECK(fabsf(clipped_bounds.max[axis] - crop.max[axis]) < 0.002f);
+    }
+    free(vertices); free(indices); fidget_mesh_free(fine);
+    clipped.regular_bounds = 0;
+    CHECK(fidget_mesher_sample_v3(a, &large_radius, 1, &crop, clipped, &report, &fine) == FIDGET_OK);
+    CHECK(fidget_mesh_get_counts(fine, &fine_counts) == FIDGET_OK && fine_counts.index_count == 0);
+    fidget_mesh_free(fine);
+    clipped.regular_bounds = 2;
+    CHECK(fidget_mesher_sample_v3(a, &large_radius, 1, &crop, clipped, &report, &invalid) == FIDGET_INVALID_ARGUMENT);
+    CHECK(invalid == NULL);
     CHECK(fidget_mesher_generate_with_budget(a, &tiny, 1, &domain, 12, 10000, &work, &invalid) == FIDGET_INVALID_ARGUMENT);
     CHECK(invalid == NULL);
     float value = NAN;
@@ -141,7 +164,7 @@ int main(void) {
     FidgetMesh *mesh = NULL;
     FidgetMeshCounts counts = {0};
     FidgetBounds bounds = {0};
-    CHECK(fidget_native_abi_version() == 9);
+    CHECK(fidget_native_abi_version() == 10);
     CHECK(fidget_mesh_sphere(0.6f, 4, NULL) == FIDGET_INVALID_ARGUMENT);
     CHECK(fidget_mesh_sphere(NAN, 4, &mesh) == FIDGET_INVALID_ARGUMENT);
     CHECK(mesh == NULL);

@@ -88,10 +88,15 @@ typedef struct FidgetSampling { uint32_t depth, max_cells, planar; } FidgetSampl
 /* ABI v9. A positive finite surface_error enables planar and curved patches
  * and requires max_cells > 0. Zero keeps the v8 sampling behavior. */
 typedef struct FidgetSamplingV2 { FidgetSampling sampling; float surface_error; } FidgetSamplingV2;
+/* ABI v10. Set regular_bounds to 1 to clip to bounds and sample in a centered
+ * cube whose side is 1% larger than the longest dimension of bounds. */
+typedef struct FidgetSamplingV3 { FidgetSamplingV2 sampling; uint32_t regular_bounds; } FidgetSamplingV3;
 typedef struct FidgetSamplingReport {
     FidgetSamplingStats work;
     uint32_t planar_leaves, curved_leaves;
 } FidgetSamplingReport;
+int32_t fidget_mesher_sample_v3(FidgetMesher *mesher, const float *values, uint32_t count,
+    const FidgetBounds *bounds, FidgetSamplingV3 options, FidgetSamplingReport *report, FidgetMesh **out_mesh);
 int32_t fidget_mesher_sample_v2(FidgetMesher *mesher, const float *values, uint32_t count,
     const FidgetBounds *bounds, FidgetSamplingV2 options, FidgetSamplingReport *report, FidgetMesh **out_mesh);
 int32_t fidget_mesher_sample(FidgetMesher *mesher, const float *values, uint32_t count,

@@ -75,10 +75,16 @@ static partial class ShapeLibraryChecks
     static void Main()
     {
         var sampling = new MeshSettings(new Bounds(Vector3.zero, new Vector3(2, 1, 1)), featureSpacing: 0.004f);
+        Near(sampling.RegularBounds ? 1 : 0, 1);
         Near(sampling.SamplingDepth, 9);
         sampling.Bounds = new Bounds(Vector3.zero, new Vector3(2, 8, 1));
         Near(sampling.SamplingDepth, 11);
-        Near(sampling.LongestCellEdge(sampling.SamplingDepth), 8f / 2048);
+        Near(sampling.LongestCellEdge(sampling.SamplingDepth), 8.08f / 2048);
+        sampling.FeatureSpacing = sampling.LongestCellEdge(8);
+        Near(sampling.SamplingDepth, 9);
+        sampling.RegularBounds = false;
+        Near(sampling.SamplingDepth, 8);
+        Near(sampling.LongestCellEdge(sampling.SamplingDepth), 8f / 256);
         sampling.FeatureSpacing = float.Epsilon;
         Near(sampling.SamplingDepth, 11);
         sampling.FeatureSpacing = 0;

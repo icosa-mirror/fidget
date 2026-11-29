@@ -19,6 +19,7 @@ const CELL_BUDGET: i32 = 4;
 pub struct FidgetMesh {
     mesh: fidget_mesh::Mesh,
     normals: Option<Vec<nalgebra::Vector3<f32>>>,
+    clipped: bool,
 }
 
 /// Fixed-width output sizes, without allocating packed staging buffers.
@@ -31,7 +32,7 @@ pub struct FidgetMeshCounts {
 
 /// Axis-aligned bounds computed while writing positions.
 #[repr(C)]
-#[derive(Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 pub struct FidgetBounds {
     pub min: [f32; 3],
     pub max: [f32; 3],
@@ -40,7 +41,7 @@ pub struct FidgetBounds {
 /// Version of the C ABI defined by `include/fidget_native.h`.
 #[unsafe(no_mangle)]
 pub extern "C" fn fidget_native_abi_version() -> u32 {
-    9
+    10
 }
 
 /// Meshes a sphere at the origin inside the fixed [-1, 1]^3 domain.
@@ -99,6 +100,7 @@ fn mesh_sphere(radius: f32, depth: u8) -> Option<FidgetMesh> {
     Some(FidgetMesh {
         mesh,
         normals: None,
+        clipped: false,
     })
 }
 

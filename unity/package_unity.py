@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble a local UPM package from source and ABI-v9 native build artifacts."""
+"""Assemble a local UPM package from source and ABI-v10 native build artifacts."""
 import argparse
 from pathlib import Path
 import shutil
@@ -71,12 +71,13 @@ def main():
         if not source.is_dir():
             source = args.artifacts / f"fidget-native-{target}"
         info = (source / "BUILD-INFO.txt").read_text()
-        if "ABI: 9\n" not in info:
-            parser.error(f"{target} needs ABI-v9 artifacts for adaptive sampling")
+        if "ABI: 10\n" not in info:
+            parser.error(f"{target} needs ABI-v10 artifacts for cubic meshing bounds")
         if not (source / PLATFORMS[target][1]).is_file():
             parser.error(f"Missing library for {target}")
         sources.append((target, source))
-    shutil.copytree(ROOT / "unity/com.icosa.fidget", args.output)
+    shutil.copytree(ROOT / "unity/com.icosa.fidget", args.output,
+                    ignore=shutil.ignore_patterns("Plugins", "Plugins.meta"))
     # The runnable Unity project is the single source for the UPM sample assets.
     shutil.copytree(ROOT / "examples/unity/Assets/FidgetExamples", args.output / "Samples~/Examples")
     shutil.copy2(ROOT / "examples/unity/Assets/FidgetExamples.meta", args.output / "Samples~/Examples.meta")

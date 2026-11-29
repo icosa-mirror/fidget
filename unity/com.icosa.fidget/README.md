@@ -57,8 +57,13 @@ owns the native resources and Unity mesh. `Detail` defaults to 6; `Bounds` and
 as shown in the example components.
 
 `Detail` ranges from 1 to 11. Each additional level halves the finest
-cell edge on each axis. To select depth from the mesh bounds, set
-`FeatureSpacing` to the desired longest cell edge in shape-local units.
+cell edge on each axis. **Regular Bounds** defaults on. It clips the shape to
+`Bounds` and samples in a centered cube with a side 1% longer than the longest
+dimension of `Bounds`, following Halfspace's exporter. Turn it off to sample
+directly inside the rectangular bounds.
+
+Set `FeatureSpacing` to pick a depth where the longest cell edge is strictly
+smaller than the requested spacing in shape-local units, up to depth 11.
 For example, spacing 0.004 selects depth 9 for a two-unit cube and depth 11
 for an eight-unit cube. Zero selects the explicit Detail setting. Small features
 can still fall between samples. At the depth ceiling the actual spacing may be
@@ -181,9 +186,10 @@ freeing resources a job still uses. An overload accepts a per-request depth.
    expressions using the builder's `X`, `Y`, and `Z` coordinates.
 3. `Translate`, `RotateY` (radians), affine `Transform`, and general `Remap` change
    coordinates. Expressions and low-level parameter keys must come from the same builder.
-4. `MeshSettings.Bounds` is an explicit local-space sampling domain. Keep the whole
-   surface inside it. Geometry outside the domain is not generated. Depth ranges
-   from 1 to 8; thin details below the sampling resolution can be missed.
+4. `MeshSettings.Bounds` is a local-space clipping box with the default
+   `RegularBounds` setting. When regular bounds are disabled it is the sampling
+   domain. Depth ranges from 1 to 11. Thin details below the sampling resolution
+   can be missed.
 5. `MeshNormals.None` writes positions and indices only. `MeshNormals.Smooth`
    additionally writes area-weighted smooth normals for ordinary lit materials.
    This costs a worker-side triangle pass; it does not split hard edges or add UVs.
@@ -268,7 +274,7 @@ Conventions and differences from the Rust structs:
   field values across cell boundaries to avoid discontinuities and use explicit
   meshing bounds to select a finite region.
 
-The current package requires **ABI 9** native libraries. Rebuild/package matching native
+The current package requires **ABI 10** native libraries. Rebuild/package matching native
 libraries before using updated C# sources with an older published package.
 The **Shape Library** sample scene uses four small `FidgetMesh<T>` components to show
 extrusion, blending, lofting, revolution,

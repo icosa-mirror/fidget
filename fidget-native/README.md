@@ -8,7 +8,7 @@ but those are not used to generate these meshes.
 
 ## C API
 
-ABI **v6** is defined in [include/fidget_native.h](include/fidget_native.h).
+ABI **v10** is defined in [include/fidget_native.h](include/fidget_native.h).
 Applications should normally use the [Unity API](../unity/com.icosa.fidget/README.md).
 
 1. `fidget_shape_compile` compiles a topologically ordered expression graph with
@@ -19,7 +19,10 @@ Applications should normally use the [Unity API](../unity/com.icosa.fidget/READM
    run concurrently; each individual mesher is single-caller.
 3. `fidget_mesher_generate` takes parameter values, explicit bounds, and depth
    (1 through 8). It produces a new native mesh synchronously without spawning
-   internal worker threads.
+   internal worker threads. `fidget_mesher_sample_v3` can clip the shape to the
+   input bounds and sample within a centered cube padded by 1%. This mode uses
+   the shared thread pool for builds without a cell budget. Budgeted builds
+   use the calling thread.
 4. Optionally call `fidget_mesh_prepare_surface_normals` before querying counts.
    It selects a branch trace at each triangle centroid and evaluates that
    branch's gradients at the corners. Singular corners use the face-interior
@@ -38,7 +41,7 @@ Applications should normally use the [Unity API](../unity/com.icosa.fidget/READM
 The original `fidget_mesh_sphere` entry point remains as a simple probe with a
 fixed `[-1, 1]^3` domain. Radius must be finite and strictly between zero and one.
 
-Rebuild native libraries when the ABI changes; Unity checks v6 before scheduling
+Rebuild native libraries when the ABI changes. Unity checks v10 before scheduling
 work. Never free handles while another thread is using them. Rust panics become
 status codes; invalid pointers and process aborts such as out-of-memory cannot
 be recovered. Mesh output has no UVs or materials. Thin features below the
