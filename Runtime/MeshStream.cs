@@ -42,8 +42,9 @@ namespace Icosa.Fidget
                 {
                     var bounds = new Native.Bounds { Min = Settings.Bounds.min, Max = Settings.Bounds.max };
                     var sampling = new Native.Sampling { Depth = (uint)Settings.Depth, MaxCells = (uint)Settings.CellBudget,
-                        Planar = Settings.AdaptivePlanes ? 1u : 0u, SurfaceError = Settings.SurfaceError };
-                    result.Status = Native.fidget_mesher_sample_v2(Mesher, Parameters.GetUnsafeReadOnlyPtr(),
+                        Planar = Settings.AdaptivePlanes ? 1u : 0u, SurfaceError = Settings.SurfaceError,
+                        RegularBounds = Settings.RegularBounds ? 1u : 0u };
+                    result.Status = Native.fidget_mesher_sample_v3(Mesher, Parameters.GetUnsafeReadOnlyPtr(),
                         (uint)Parameters.Length, in bounds, sampling, out result.Work, out handle);
                     if (result.Status != 0) return;
                     if (Settings.Normals == MeshNormals.Surface)
@@ -117,9 +118,12 @@ namespace Icosa.Fidget
         public uint LastCurvedLeaves { get; private set; }
         /// <summary>Time spent inside the completed worker job, including normals and buffer writes.</summary>
         public double LastWorkerMilliseconds { get; private set; }
+        /// <summary>Main-thread time to apply the last completed update, or zero if it produced no mesh.</summary>
+        public double LastApplyMilliseconds { get; private set; }
         public int AppliedDepth { get; private set; }
-        public float AppliedCellSpacing => AppliedDepth == 0 ? 0 : Settings.LongestCellEdge(AppliedDepth);
+        public float AppliedCellSpacing { get; private set; }
         private int _pendingDepth;
+        private float _pendingCellSpacing;
 
         // Only read the snapshot after its job completed.
         internal bool HasScheduledValues(ParameterValues values)
@@ -179,6 +183,7 @@ namespace Icosa.Fidget
                 }.Schedule();
                 _pending = true;
                 _pendingDepth = depth;
+                _pendingCellSpacing = settings.LongestCellEdge(depth);
                 JobHandle.ScheduleBatchedJobs();
                 return true;
             }
@@ -194,6 +199,7 @@ namespace Icosa.Fidget
         {
             ThrowIfDisposed();
             if (!_pending || !_job.IsCompleted) return false;
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
             _job.Complete();
             _pending = false;
             var result = _results[0];
@@ -203,6 +209,7 @@ namespace Icosa.Fidget
             CellBudgetExceeded = result.Status == Native.CellBudgetExceeded;
             if (result.Status != 0)
             {
+                LastApplyMilliseconds = 0;
                 _output.Dispose();
                 if (CellBudgetExceeded) return false;
                 throw new InvalidOperationException($"Fidget mesh update failed with status {result.Status}.");
@@ -215,6 +222,9 @@ namespace Icosa.Fidget
             VertexCount = (int)result.Counts.Vertices;
             TriangleCount = (int)result.Counts.Indices / 3;
             AppliedDepth = _pendingDepth;
+            AppliedCellSpacing = _pendingCellSpacing;
+            LastApplyMilliseconds = (System.Diagnostics.Stopwatch.GetTimestamp() - start) *
+                (1000.0 / System.Diagnostics.Stopwatch.Frequency);
             return true;
         }
 
