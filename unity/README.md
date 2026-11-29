@@ -16,12 +16,16 @@ publishes both complete packages with ordinary fast-forward pushes. Builds alone
 do not change the distribution branches. The first publication is required
 before the Git dependencies can resolve; publication requires push authorization.
 
-The instructions below are for package development and CI, not example users.
+The [example project](../examples/unity/README.md#source-and-packaging) uses this
+checkout's `com.icosa.fidget` source through a relative package path. Install its
+native plugins with `package_unity.py --install-local` and the matching build
+artifacts. Updates to the published branches are independent of the example.
 
-Runtime source is in `com.icosa.fidget`. The runnable project's
+The runnable project's
 `examples/unity/Assets/FidgetExamples` folder is the single source for UPM samples;
 packaging copies it to `Samples~/Examples`, preserving its asset GUIDs. Native
-binaries and generated package files are assembled under `target/`, not committed.
+binaries and generated package files are assembled under `target/`. Local
+installs place the selected plugins in Git-ignored `Runtime/Plugins`.
 Rust/CI build artifacts must contain `ABI: 10` in `BUILD-INFO.txt`; older archives
 intentionally fail this check.
 
@@ -37,7 +41,7 @@ survive a rebuild. `--artifacts` accepts either the local native-artifacts layou
 or the directories produced by downloading the native CI artifacts. Supply the
 required Rust targets after `--targets`; selecting both iOS variants is rejected.
 The script writes deterministic asset GUIDs and explicit plugin compatibility
-settings. No temporary local Cargo or Unity dependency references are committed.
+settings.
 
 The native workflow also assembles two installable tarballs after every target
 passes: one for all supported desktop/mobile device architectures, and one for

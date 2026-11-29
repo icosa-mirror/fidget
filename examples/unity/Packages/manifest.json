@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "com.icosa.fidget": "https://github.com/icosa-mirror/fidget.git#b3b04e523dffa7b70a27e549ba32a0f38e96b53d",
+    "com.icosa.fidget": "file:../../../unity/com.icosa.fidget",
     "com.unity.collab-proxy": "2.13.6",
     "com.unity.ide.rider": "3.1.0",
     "com.unity.ide.visualstudio": "2.0.29",

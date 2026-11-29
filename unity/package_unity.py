@@ -3,6 +3,7 @@
 import argparse
 from pathlib import Path
 import shutil
+import tempfile
 import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -55,15 +56,40 @@ PluginImporter:
 """
 
 
+def add_plugins(package, sources):
+    for target, source in sources:
+        platform = PLATFORMS[target]
+        relative = Path("Runtime/Plugins") / platform[0] / platform[1]
+        destination = package / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source / platform[1], destination)
+        shutil.copy2(source / "BUILD-INFO.txt", destination.parent / "BUILD-INFO.txt")
+        destination.with_name(f"{destination.name}.meta").write_text(plugin_meta(relative.as_posix(), platform))
+
+
+def add_metadata(package):
+    # Stable identities across package rebuilds. Unity fills in importer defaults.
+    for path in list(package.rglob("*")):
+        if path.name.endswith(".meta"):
+            continue
+        meta = path.with_name(f"{path.name}.meta")
+        if not meta.exists():
+            folder = "folderAsset: yes\n" if path.is_dir() else ""
+            meta.write_text(f"fileFormatVersion: 2\nguid: {guid(path.relative_to(package).as_posix())}\n{folder}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifacts", type=Path, required=True)
-    parser.add_argument("--output", type=Path, default=ROOT / "target/unity-package/com.icosa.fidget")
+    destination = parser.add_mutually_exclusive_group()
+    destination.add_argument("--output", type=Path, default=ROOT / "target/unity-package/com.icosa.fidget")
+    destination.add_argument("--install-local", action="store_true",
+                             help="Install native plugins into the package used by this checkout's Unity example")
     parser.add_argument("--targets", nargs="+", choices=PLATFORMS, required=True)
     args = parser.parse_args()
     if "aarch64-apple-ios" in args.targets and "aarch64-apple-ios-sim" in args.targets:
         parser.error("Select either iOS device or simulator; never link both ARM64 archives")
-    if args.output.exists():
+    if not args.install_local and args.output.exists():
         parser.error("Output already exists; choose a new destination to avoid stale native plugins")
     sources = []
     for target in args.targets:
@@ -76,28 +102,24 @@ def main():
         if not (source / PLATFORMS[target][1]).is_file():
             parser.error(f"Missing library for {target}")
         sources.append((target, source))
-    shutil.copytree(ROOT / "unity/com.icosa.fidget", args.output,
+    package_source = ROOT / "unity/com.icosa.fidget"
+    if args.install_local:
+        with tempfile.TemporaryDirectory() as temporary:
+            package = Path(temporary)
+            add_plugins(package, sources)
+            add_metadata(package)
+            shutil.copytree(package / "Runtime", package_source / "Runtime", dirs_exist_ok=True)
+        print(f"Installed {len(sources)} target(s): {package_source / 'Runtime/Plugins'}")
+        return
+
+    shutil.copytree(package_source, args.output,
                     ignore=shutil.ignore_patterns("Plugins", "Plugins.meta"))
     # The runnable Unity project is the single source for the UPM sample assets.
     shutil.copytree(ROOT / "examples/unity/Assets/FidgetExamples", args.output / "Samples~/Examples")
     shutil.copy2(ROOT / "examples/unity/Assets/FidgetExamples.meta", args.output / "Samples~/Examples.meta")
     shutil.copy2(ROOT / "LICENSE.txt", args.output / "LICENSE.md")
-    for target, source in sources:
-        platform = PLATFORMS[target]
-        relative = Path("Runtime/Plugins") / platform[0] / platform[1]
-        destination = args.output / relative
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source / platform[1], destination)
-        shutil.copy2(source / "BUILD-INFO.txt", destination.parent / "BUILD-INFO.txt")
-        destination.with_name(f"{destination.name}.meta").write_text(plugin_meta(relative.as_posix(), platform))
-    # Stable identities across package rebuilds. Unity fills in importer defaults.
-    for path in list(args.output.rglob("*")):
-        if path.name.endswith(".meta"):
-            continue
-        meta = path.with_name(f"{path.name}.meta")
-        if not meta.exists():
-            folder = "folderAsset: yes\n" if path.is_dir() else ""
-            meta.write_text(f"fileFormatVersion: 2\nguid: {guid(path.relative_to(args.output).as_posix())}\n{folder}")
+    add_plugins(args.output, sources)
+    add_metadata(args.output)
     print(f"Packaged {len(sources)} target(s): {args.output.resolve()}")
 
 

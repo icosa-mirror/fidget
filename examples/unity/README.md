@@ -1,9 +1,9 @@
 # Fidget Unity examples
 
-Open this directory with **Unity 6000.6.0f1** (Unity 6.6), using **URP 17.6.0**.
-Let Package Manager resolve the pinned `com.icosa.fidget` distribution, then open
-an example under **Assets/FidgetExamples/Scenes** and press Play. Matching native
-libraries ship in the package; no Rust build is required for package consumers.
+This project uses the `unity/com.icosa.fidget` package from the same checkout.
+Install the native plugin for your Editor using the steps below. Open this
+directory with **Unity 6000.6.0f1** (Unity 6.6), using **URP 17.6.0**. Open an
+example under **Assets/FidgetExamples/Scenes** and press Play.
 
 ## Finding an example
 
@@ -58,23 +58,27 @@ assets and scene tools. `unity/package_unity.py` copies it into the published
 package's `Samples~/Examples`. Import **Examples** from Package Manager in any
 other Unity project. Runtime code lives in `unity/com.icosa.fidget`.
 
-The manifest and lockfile pin the same published UPM commit. CI compares that
-package's recorded source commit with the current package build inputs. After
-changing those inputs, use the native workflow's build from the feature branch,
-verify and publish both packages, and update both pins in the same PR. Pin-only
-commits can reuse the build from the preceding source commit. The default
-distribution includes iOS device libraries. Use `upm-simulator` for ARM64
-simulator builds.
+The manifest and lockfile use `file:../../../unity/com.icosa.fidget`. Managed
+code changes are picked up by Unity from this checkout. Install matching native
+plugins before opening Unity on a fresh checkout, and rebuild them after changing
+Rust meshing code. Close the Editor before replacing a loaded native plugin.
 
-For local development, run from the repository root:
+On Apple Silicon, run these commands from the repository root:
 
 ```sh
 python3 fidget-native/build.py --target aarch64-apple-darwin --smoke
-python3 unity/package_unity.py --artifacts target/native-artifacts --targets aarch64-apple-darwin --output target/unity-package/com.icosa.fidget
+python3 unity/package_unity.py --artifacts target/native-artifacts --targets aarch64-apple-darwin --install-local
 ```
 
-Install that package directory through Package Manager. Restore the published
-manifest pin before committing; local absolute paths are not distributable.
+For other platforms, substitute the [target for your Editor](../../fidget-native/README.md#builds).
+You can also download that platform's artifact from the **Native meshing libraries**
+run for this source revision and pass its containing directory as `--artifacts`.
+
+For a different Unity project, add the published package through Package Manager
+using `https://github.com/icosa-mirror/fidget.git#upm`. For ARM64 iOS simulator
+builds, use `https://github.com/icosa-mirror/fidget.git#upm-simulator`. Both
+distributions include their native libraries. Import **Examples** from the package
+to get the sample scenes.
 
 ## Validation and scene tools
 

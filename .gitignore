@@ -1,5 +1,7 @@
 /target
 /local
+/unity/com.icosa.fidget/Runtime/Plugins/
+/unity/com.icosa.fidget/Runtime/Plugins.meta
 *.dot
 *.pdf
 *.svg

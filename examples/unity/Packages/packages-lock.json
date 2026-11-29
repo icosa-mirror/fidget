@@ -1,11 +1,10 @@
 {
   "dependencies": {
     "com.icosa.fidget": {
-      "version": "https://github.com/icosa-mirror/fidget.git#b3b04e523dffa7b70a27e549ba32a0f38e96b53d",
+      "version": "file:../../../unity/com.icosa.fidget",
       "depth": 0,
-      "source": "git",
-      "dependencies": {},
-      "hash": "b3b04e523dffa7b70a27e549ba32a0f38e96b53d"
+      "source": "local",
+      "dependencies": {}
     },
     "com.unity.burst": {
       "version": "2.0.0",

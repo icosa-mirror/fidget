@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v6
-    - name: Verify the example pins a package built from the current Unity sources
+    - name: Verify the example resolves the Unity package from this checkout
       run: python3 unity/check_example_package.py
 
   check-aarch64:
