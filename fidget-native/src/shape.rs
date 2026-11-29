@@ -462,7 +462,7 @@ pub unsafe extern "C" fn fidget_mesher_sample_v3(
         let settings = Settings {
             depth: depth as u8,
             world_to_model: transform,
-            threads: (regular && max_cells == 0).then_some(&ThreadPool::Global),
+            threads: Some(&ThreadPool::Global),
             ..Default::default()
         };
         let octree = if max_cells == 0 {

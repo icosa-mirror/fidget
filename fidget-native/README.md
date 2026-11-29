@@ -18,10 +18,9 @@ Applications should normally use the [Unity API](../unity/com.icosa.fidget/READM
    state. The original shape handle may then be freed. Independent meshers can
    run concurrently; each individual mesher is single-caller.
 3. `fidget_mesher_generate` takes parameter values, explicit bounds, and depth
-   (1 through 8). It produces a new native mesh synchronously without spawning
-   internal worker threads. `fidget_mesher_sample_v3` can clip the shape to the
-   input bounds and sample within a centered cube padded by 1%. This mode uses
-   the shared thread pool for builds without a cell budget. Budgeted builds
+   (1 through 8). It produces a native mesh synchronously using the shared
+   thread pool. `fidget_mesher_sample_v3` can clip the shape to the input bounds
+   and sample within a centered cube padded by 1%. Builds with a cell budget
    use the calling thread.
 4. Optionally call `fidget_mesh_prepare_surface_normals` before querying counts.
    It selects a branch trace at each triangle centroid and evaluates that
