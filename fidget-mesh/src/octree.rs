@@ -206,7 +206,7 @@ impl Octree {
         surface: Option<(f32, PatchTest<F>)>,
     ) -> Result<(Self, BuildStats), BuildInterrupted> {
         let mut eval = RenderHandle::new(b.shape().clone());
-        let mut builder = OctreeBuilder::new(settings, b.vars());
+        let mut builder = OctreeBuilder::new(settings, b.vars(), b.shape());
         builder.max_cells = max_cells;
         builder.plane = plane;
         builder.surface = surface;
@@ -270,7 +270,7 @@ impl Octree {
             Self::build_inner_mt(shape, settings, vars, threads)
         } else {
             let mut eval = RenderHandle::new(shape.clone());
-            let mut out = OctreeBuilder::new(settings, vars);
+            let mut out = OctreeBuilder::new(settings, vars, shape);
             let mut hermite = LeafHermiteData::default();
             if out.recurse::<false>(
                 &mut eval,
@@ -328,7 +328,7 @@ impl Octree {
         let out = threads.run(|| {
             todo.par_iter()
                 .map_init(
-                    || (OctreeBuilder::new(settings, vars), rh.clone()),
+                    || (OctreeBuilder::new(settings, vars, shape), rh.clone()),
                     |(builder, eval), cell| {
                         let mut hermite = LeafHermiteData::default();
                         // Patch our cell so that it builds at index 0
@@ -680,6 +680,8 @@ pub(crate) struct OctreeBuilder<'a, F: Function + RenderHints> {
     surface: Option<(f32, PatchTest<F>)>,
     gradients: GradientWorkspace,
     vars: &'a ShapeVars<f32>,
+    root_shape: &'a Shape<F>,
+    root_eval: Option<RenderHandle<F>>,
 
     eval_float_slice: ShapeBulkEval<F::FloatSliceEval>,
     eval_interval: ShapeTracingEval<F::IntervalEval>,
@@ -695,6 +697,7 @@ impl<'a, F: Function + RenderHints> OctreeBuilder<'a, F> {
     pub(crate) fn new(
         settings: &'a Settings<'a>,
         vars: &'a ShapeVars<f32>,
+        root_shape: &'a Shape<F>,
     ) -> Self {
         let world_to_model =
             if settings.world_to_model == nalgebra::Matrix4::identity() {
@@ -716,6 +719,8 @@ impl<'a, F: Function + RenderHints> OctreeBuilder<'a, F> {
             gradients: GradientWorkspace::default(),
             world_to_model,
             vars,
+            root_shape,
+            root_eval: None,
 
             eval_float_slice: Shape::<F>::new_float_slice_eval(),
             eval_grad_slice: Shape::<F>::new_grad_slice_eval(),
@@ -895,13 +900,14 @@ impl<'a, F: Function + RenderHints> OctreeBuilder<'a, F> {
         use rayon::prelude::*;
         let settings = self.settings;
         let vars = self.vars;
+        let root_shape = self.root_shape;
         let plane = self.plane;
         let surface = self.surface;
         let children: Vec<_> = (0..8)
             .into_par_iter()
             .map(|corner| {
                 let cell = parent.child(index, Corner::new(corner));
-                let mut builder = Self::new(settings, vars);
+                let mut builder = Self::new(settings, vars, root_shape);
                 builder.parallel = Some(parallel);
                 builder.plane = plane;
                 builder.surface = surface;
@@ -1154,6 +1160,7 @@ impl<'a, F: Function + RenderHints> OctreeBuilder<'a, F> {
         // Start and endpoints in 3D space for intersection searches
         let mut start = [nalgebra::Vector3::zeros(); 12];
         let mut end = [nalgebra::Vector3::zeros(); 12];
+        let mut outward = [(0, 0.0); 12];
         let mut edge_count = 0;
 
         // Convert from the corner mask to start and end-points in 3D space,
@@ -1187,9 +1194,12 @@ impl<'a, F: Function + RenderHints> OctreeBuilder<'a, F> {
                     0
                 };
 
-                v[axis.trailing_zeros() as usize] = a;
+                let axis_index = axis.trailing_zeros() as usize;
+                outward[edge_count] =
+                    (axis_index, if a < b { 1.0 } else { -1.0 });
+                v[axis_index] = a;
                 start[edge_count] = v;
-                v[axis.trailing_zeros() as usize] = b;
+                v[axis_index] = b;
                 end[edge_count] = v;
                 edge_count += 1;
             }
@@ -1306,41 +1316,37 @@ impl<'a, F: Function + RenderHints> OctreeBuilder<'a, F> {
             zs[i] = Grad::new(pos.z, 0.0, 0.0, 1.0);
         }
 
-        // TODO: special case for cells with multiple gradients ("features")
-        let grads = match self.eval_grad_slice.eval_raw(
-            eval.g_tape(&mut self.tape_storage),
-            xs,
-            ys,
-            zs,
-            self.world_to_model,
-            ShapeBulkEval::<F::GradSliceEval>::var_value(self.vars),
-        ) {
-            Ok(v) => v,
-            Err(
-                ShapeBulkEvalError::MissingVar(..)
-                | ShapeBulkEvalError::MismatchedVarSlices { .. },
-            ) => unreachable!(),
-        };
+        let grads = self
+            .eval_grad_slice
+            .eval_raw(
+                eval.g_tape(&mut self.tape_storage),
+                xs,
+                ys,
+                zs,
+                self.world_to_model,
+                ShapeBulkEval::<F::GradSliceEval>::var_value(self.vars),
+            )
+            .expect("valid gradient samples");
+        let mut grads: arrayvec::ArrayVec<Grad, 12> =
+            grads.iter().copied().collect();
+        self.recover_gradients(cell, &intersections, &outward, &mut grads);
 
         let mut verts: arrayvec::ArrayVec<_, 4> = arrayvec::ArrayVec::new();
         let mut i = 0;
         for vs in CELL_TO_VERT_TO_EDGES[mask.index()].iter() {
-            let mut force_point = None;
             let mut qef = QuadraticErrorSolver::new();
+            let mut valid = 0;
+            let first = i;
             for e in vs.iter() {
                 let pos = nalgebra::Vector3::new(xs[i].v, ys[i].v, zs[i].v);
-                let grad: nalgebra::Vector4<f32> = grads[i].into();
-
-                // If a point has invalid gradients, then it's _probably_ on a
-                // sharp feature in the mesh, so we should just snap to that
-                // point specifically.  This means we don't solve the QEF, and
-                // instead mark it as invalid.
-                if grad.iter().any(|f| f.is_nan()) {
-                    force_point = Some(pos);
-                    hermite_cell.qef_err = QEF_ERR_INVALID;
-                    break;
+                let sample = grads[i];
+                i += 1;
+                if !Self::usable_gradient(sample) {
+                    continue;
                 }
+                let grad: nalgebra::Vector4<f32> = sample.into();
                 qef.add_intersection(pos, grad);
+                valid += 1;
 
                 // Record this intersection in the Hermite data for the leaf
                 let edge_index = e.to_undirected().index();
@@ -1348,21 +1354,30 @@ impl<'a, F: Function + RenderHints> OctreeBuilder<'a, F> {
                     pos: nalgebra::Vector4::new(pos.x, pos.y, pos.z, 1.0),
                     grad,
                 };
-
-                i += 1;
             }
 
-            if let Some(pos) = force_point {
-                verts.push(CellVertex { pos });
+            let (pos, err) = if valid == 0 {
+                // Every crossing has a singular derivative. Keep the vertex
+                // in the cell even though there are no planes to fit.
+                let center: nalgebra::Vector3<f32> = (first..i)
+                    .map(|j| nalgebra::Vector3::new(xs[j].v, ys[j].v, zs[j].v))
+                    .sum();
+                (
+                    CellVertex {
+                        pos: center / vs.len() as f32,
+                    },
+                    QEF_ERR_INVALID,
+                )
             } else {
-                let (pos, err) = qef.solve();
-                verts.push(pos);
-
-                // We overwrite the error here, because it's only used when
-                // collapsing cells, which only occurs if there's a single
-                // vertex; last-error-wins works fine in that case.
-                hermite_cell.qef_err = err;
-            }
+                qef.solve()
+            };
+            verts.push(pos);
+            // Incomplete Hermite data must not be used to collapse this leaf.
+            hermite_cell.qef_err = if valid == vs.len() {
+                err
+            } else {
+                QEF_ERR_INVALID
+            };
         }
 
         let index = self.octree.verts.len();
@@ -1374,6 +1389,83 @@ impl<'a, F: Function + RenderHints> OctreeBuilder<'a, F> {
         );
 
         Cell::Leaf(Leaf { mask, index })
+    }
+
+    fn usable_gradient(g: Grad) -> bool {
+        let norm_squared = g.dx * g.dx + g.dy * g.dy + g.dz * g.dz;
+        g.v.is_finite() && norm_squared.is_finite() && norm_squared > 0.0
+    }
+
+    fn recover_gradients(
+        &mut self,
+        cell: CellIndex<3>,
+        intersections: &[nalgebra::Vector3<u16>],
+        outward: &[(usize, f32)],
+        grads: &mut [Grad],
+    ) {
+        if grads.iter().copied().all(Self::usable_gradient) {
+            return;
+        }
+        // A quantized bracket endpoint can still land exactly on the zero
+        // set. Probe small cell-relative distances away from the crossing,
+        // first outside, then inside. Use the unsimplified field because a
+        // probe can step outside the cell that supplied the original tape.
+        let root = self
+            .root_eval
+            .get_or_insert_with(|| RenderHandle::new(self.root_shape.clone()));
+        let tape = root.g_tape(&mut self.tape_storage);
+        for step in [
+            1.0 / 1024.0,
+            1.0 / 256.0,
+            1.0 / 64.0,
+            -1.0 / 1024.0,
+            -1.0 / 256.0,
+            -1.0 / 64.0,
+        ] {
+            let mut missing = arrayvec::ArrayVec::<usize, 12>::new();
+            let mut xs = [Grad::from(0.0); 12];
+            let mut ys = xs;
+            let mut zs = xs;
+            for (i, &grad) in grads.iter().enumerate() {
+                if Self::usable_gradient(grad) {
+                    continue;
+                }
+                let (axis, sign) = outward[i];
+                let span = cell.bounds.bounds[axis];
+                let mut p = cell.pos(intersections[i]);
+                p[axis] += step * sign * (span.upper() - span.lower());
+                let j = missing.len();
+                missing.push(i);
+                xs[j] = Grad::new(p.x, 1.0, 0.0, 0.0);
+                ys[j] = Grad::new(p.y, 0.0, 1.0, 0.0);
+                zs[j] = Grad::new(p.z, 0.0, 0.0, 1.0);
+            }
+            let n = missing.len();
+            if n == 0 {
+                break;
+            }
+            let probes = self
+                .eval_grad_slice
+                .eval_raw(
+                    tape,
+                    &xs[..n],
+                    &ys[..n],
+                    &zs[..n],
+                    self.world_to_model,
+                    ShapeBulkEval::<F::GradSliceEval>::var_value(self.vars),
+                )
+                .expect("valid gradient probes");
+            for (i, &g) in missing.into_iter().zip(probes) {
+                if Self::usable_gradient(g)
+                    && g.v != 0.0
+                    && g.v.is_sign_positive() == step.is_sign_positive()
+                {
+                    // The normal comes from the probe, but the Hermite sample
+                    // still represents the original zero crossing.
+                    grads[i] = Grad { v: 0.0, ..g };
+                }
+            }
+        }
     }
 }
 
@@ -1903,6 +1995,44 @@ mod test {
             Octree::build_with_budget(&shape, &parallel, 1000),
             Err(BuildInterrupted::Cancelled(BuildStats { visited: 0, .. }))
         ));
+    }
+
+    #[test]
+    fn exact_cylinder_with_inactive_square_root_keeps_a_compact_rim() {
+        let side = (Tree::x().square() + Tree::z().square()).sqrt() - 0.5;
+        let cap = Tree::y().abs() - 0.5;
+        let overlap = side.clone().max(cap.clone());
+        let exact = overlap.clone().min(0.0)
+            + (side.max(0.0).square() + cap.max(0.0).square()).sqrt();
+        let exact = tree_to_shape(exact);
+        let overlap = tree_to_shape(overlap);
+
+        // Include caps exactly on grid planes as well as a shifted grid.
+        for (scale, phase) in [(1.0, 0.0), (1.313, 0.006)] {
+            let mut world_to_model = nalgebra::Matrix4::new_scaling(scale);
+            world_to_model[(0, 3)] = phase;
+            world_to_model[(1, 3)] = phase * 0.37;
+            let settings = Settings {
+                depth: 7,
+                world_to_model,
+                threads: None,
+                ..Default::default()
+            };
+            let mesh =
+                |shape| Octree::build(shape, &settings).unwrap().walk_dual();
+            let exact = mesh(&exact);
+            let overlap = mesh(&overlap);
+            assert!(!exact.triangles.is_empty());
+            assert!(
+                exact
+                    .vertices
+                    .iter()
+                    .all(|p| p.iter().all(|v| v.is_finite()))
+            );
+            // Both fields have the same zero set. Undefined intermediates
+            // should not keep most cells from collapsing in the exact field.
+            assert!(exact.triangles.len() * 4 <= overlap.triangles.len() * 5);
+        }
     }
 
     #[test]
