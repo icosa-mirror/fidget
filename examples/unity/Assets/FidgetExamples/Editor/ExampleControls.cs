@@ -8,6 +8,31 @@ namespace FidgetExamples.Editor
 {
     internal static class ExampleControls
     {
+        internal static void ForEachJoinStyle(FidgetMesh mesh, Action sample)
+        {
+            if (!(mesh is JoinExample join))
+            {
+                sample();
+                return;
+            }
+
+            var original = join.Style;
+            try
+            {
+                foreach (JoinExample.JoinStyle style in Enum.GetValues(typeof(JoinExample.JoinStyle)))
+                {
+                    join.Style = style;
+                    join.Rebuild();
+                    sample();
+                }
+            }
+            finally
+            {
+                join.Style = original;
+                join.Rebuild();
+            }
+        }
+
         // Sample the same serialized fields Unity draws as Inspector sliders.
         internal static void Sweep(FidgetMesh mesh, Action<string> sample)
         {
@@ -17,6 +42,9 @@ namespace FidgetExamples.Editor
                 foreach (var field in t.GetFields(BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public))
                 {
                     var range = field.GetCustomAttribute<RangeAttribute>();
+                    if (mesh is JoinExample join && field.Name == "<" + nameof(JoinExample.Count) + ">k__BackingField" &&
+                        join.Style != JoinExample.JoinStyle.Columns && join.Style != JoinExample.JoinStyle.Stairs)
+                        continue;
                     if (range != null && (field.IsPublic || field.IsDefined(typeof(SerializeField))))
                         controls.Add((field, range, field.GetValue(mesh)));
                 }
@@ -28,7 +56,8 @@ namespace FidgetExamples.Editor
                 catch (Exception error)
                 {
                     var values = controls.ConvertAll(c => c.field.Name.TrimStart('<').Split('>')[0] + "=" + c.field.GetValue(mesh));
-                    throw new InvalidOperationException($"{mesh.name} ({string.Join(", ", values)}): {error.Message}", error);
+                    string recipe = mesh is JoinExample join ? $"{join.Style} {mesh.name}" : mesh.name;
+                    throw new InvalidOperationException($"{recipe} ({string.Join(", ", values)}): {error.Message}", error);
                 }
             }
 

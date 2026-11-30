@@ -35,11 +35,13 @@ namespace FidgetExamples.Editor
                     else bounds.Encapsulate(vertex);
                 }
             }
-            Include("default");
-            ExampleControls.Sweep(mesh, Include);
+            ExampleControls.ForEachJoinStyle(mesh, () =>
+            {
+                Include("default");
+                ExampleControls.Sweep(mesh, Include);
+            });
             bounds.Expand(bounds.size * 0.2f + Vector3.one * 0.08f);
-            bool fineDetail = entry.Scene == "Repetition/Polar" || entry.Scene == "Combinations/ColumnJoins" ||
-                entry.Scene == "Combinations/StairJoins";
+            bool fineDetail = entry.Scene == "Repetition/Polar" || mesh is JoinExample;
             ExampleMeshChecks.Configure(mesh, bounds, MeshNormals.Surface, fineDetail ? 7 : 6);
             return bounds;
         }

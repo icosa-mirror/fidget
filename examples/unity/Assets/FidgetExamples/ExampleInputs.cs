@@ -7,8 +7,9 @@ namespace FidgetExamples
     {
         internal static void JoinInputs(ShapeBuilder shape, Expression armWidth, out Expression a, out Expression b)
         {
-            a = shape.BoxExact(new Expression3(0.6f, armWidth, 0.3f));
-            b = shape.Translate(shape.BoxExact(new Expression3(armWidth, 0.6f, 0.3f)), new Vector3(-0.25f, 0.25f, 0));
+            // Leave room for the full join radius between parallel faces throughout the slider range.
+            a = shape.BoxExact(new Expression3(0.78f, armWidth, 0.3f));
+            b = shape.Translate(shape.BoxExact(new Expression3(armWidth, 0.8f, 0.62f)), new Vector3(-0.14f, 0.135f, 0));
         }
     }
 }

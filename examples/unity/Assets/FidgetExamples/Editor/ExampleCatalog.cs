@@ -8,8 +8,14 @@ namespace FidgetExamples.Editor
             internal readonly Type Type;
             internal readonly string Title, Scene;
             internal readonly bool Profile;
+            internal readonly JoinExample.JoinOperation JoinOperation;
             internal Entry(Type type, string title, string scene, bool profile)
             { Type=type; Title=title; Scene=scene; Profile=profile; }
+            internal Entry(JoinExample.JoinOperation operation)
+                : this(typeof(JoinExample), operation.ToString(), "Combinations/Joins", false)
+            {
+                JoinOperation = operation;
+            }
         }
         internal static readonly Entry[] Entries = {
             new Entry(typeof(TrapezoidExample), "Trapezoid", "Profiles/Architectural", true),
@@ -29,16 +35,13 @@ namespace FidgetExamples.Editor
             new Entry(typeof(EndpointCapsuleExample), "Endpoint Capsule", "Solids/Capsules", false),
             new Entry(typeof(TaperedCapsuleExample), "Tapered Capsule", "Solids/Capsules", false),
             new Entry(typeof(VesicaSegmentExample), "Vesica Segment", "Solids/Capsules", false),
-            new Entry(typeof(ChamferedUnionExample), "Chamfered Union", "Combinations/ChamferedJoins", false),
-            new Entry(typeof(ChamferedIntersectionExample), "Chamfered Intersection", "Combinations/ChamferedJoins", false),
-            new Entry(typeof(ChamferedSubtractionExample), "Chamfered Subtraction", "Combinations/ChamferedJoins", false),
+            new Entry(JoinExample.JoinOperation.Union),
+            new Entry(JoinExample.JoinOperation.Intersection),
+            new Entry(JoinExample.JoinOperation.Subtraction),
             new Entry(typeof(PieExample), "Pie", "Profiles/Circular", true),
             new Entry(typeof(CutCircleExample), "Cut Circle", "Profiles/Circular", true),
             new Entry(typeof(ArcExample), "Arc", "Profiles/Circular", true),
             new Entry(typeof(RingSectorExample), "Ring Sector", "Profiles/Circular", true),
-            new Entry(typeof(ColumnUnionExample), "Column Union", "Combinations/ColumnJoins", false),
-            new Entry(typeof(ColumnIntersectionExample), "Column Intersection", "Combinations/ColumnJoins", false),
-            new Entry(typeof(ColumnSubtractionExample), "Column Subtraction", "Combinations/ColumnJoins", false),
             new Entry(typeof(ConeExample), "Cone", "Solids/Cones", false),
             new Entry(typeof(FrustumExample), "Frustum", "Solids/Cones", false),
             new Entry(typeof(RoundedConeExample), "Rounded Cone", "Solids/Cones", false),
@@ -109,24 +112,15 @@ namespace FidgetExamples.Editor
             new Entry(typeof(CappedTorusExample), "Capped Torus", "Solids/Rings", false),
             new Entry(typeof(LinkExample), "Link", "Solids/Rings", false),
             new Entry(typeof(CircleTubeExample), "Circle Tube", "Solids/Rings", false),
-            new Entry(typeof(RoundedUnionExample), "Rounded Union", "Combinations/RoundedJoins", false),
-            new Entry(typeof(RoundedIntersectionExample), "Rounded Intersection", "Combinations/RoundedJoins", false),
-            new Entry(typeof(RoundedSubtractionExample), "Rounded Subtraction", "Combinations/RoundedJoins", false),
             new Entry(typeof(RoundedBoxExample), "Rounded Box", "Solids/RoundedSolids", false),
             new Entry(typeof(RoundedCylinderExample), "Rounded Cylinder", "Solids/RoundedSolids", false),
             new Entry(typeof(SphereShellExample), "Sphere Shell", "Transforms/Shells", false),
-            new Entry(typeof(SmoothUnionExample), "Smooth Union", "Combinations/SmoothJoins", false),
-            new Entry(typeof(SmoothIntersectionExample), "Smooth Intersection", "Combinations/SmoothJoins", false),
-            new Entry(typeof(SmoothSubtractionExample), "Smooth Subtraction", "Combinations/SmoothJoins", false),
             new Entry(typeof(DiscUnionExample), "Union", "Combinations/Booleans", true),
             new Entry(typeof(ExclusiveOrExample), "Exclusive Or", "Combinations/Booleans", false),
             new Entry(typeof(CutSphereExample), "Cut Sphere", "Solids/SphericalSections", false),
             new Entry(typeof(CutHollowSphereExample), "Cut Hollow Sphere", "Solids/SphericalSections", false),
             new Entry(typeof(SphereCavityExample), "Sphere Cavity", "Solids/SphericalSections", false),
             new Entry(typeof(SolidAngleExample), "Solid Angle", "Solids/SphericalSections", false),
-            new Entry(typeof(StairUnionExample), "Stair Union", "Combinations/StairJoins", false),
-            new Entry(typeof(StairIntersectionExample), "Stair Intersection", "Combinations/StairJoins", false),
-            new Entry(typeof(StairSubtractionExample), "Stair Subtraction", "Combinations/StairJoins", false),
             new Entry(typeof(RegularStarExample), "Regular Star", "Profiles/Stars", true),
             new Entry(typeof(RegularPolygonFromStarExample), "Regular Polygon From Star", "Profiles/Stars", true),
             new Entry(typeof(PentagramExample), "Pentagram", "Profiles/Stars", true),
