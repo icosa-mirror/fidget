@@ -148,8 +148,6 @@ namespace FidgetExamples.Editor
             new Entry(typeof(SegmentStrokeExample), "Segment Stroke", "Profiles/WavesAndStrokes", true),
             new Entry(typeof(UnevenCapsuleExample), "Uneven Capsule", "Profiles/WavesAndStrokes", true),
             new Entry(typeof(BlendedExtrusionExample), "BlendedExtrusion", "Construction/BlendedExtrusion", false),
-            new Entry(typeof(LoftedProfileExample), "Lofting", "Construction/Lofting", false),
-            new Entry(typeof(RevolvedProfileExample), "Revolution", "Construction/Revolution", false),
             new Entry(typeof(ScaledRepetitionExample), "Finite", "Repetition/Finite", false),
             new Entry(typeof(TwistedDodecahedronExample), "Twisted dodecahedron", "Transforms/Twist", false),
             new Entry(typeof(SphereExample), "Sphere", "Basics/Primitives", false),
