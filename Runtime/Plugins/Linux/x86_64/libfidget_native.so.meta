@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 459aba7d8a105c99b2949b2eed78e0be
+guid: 4c59ed50b1ce51b18826e713c23dbe20
 PluginImporter:
   serializedVersion: 2
   isPreloaded: 0
@@ -15,13 +15,13 @@ PluginImporter:
   - first:
       Editor: Editor
     second:
-      enabled: 0
+      enabled: 1
       settings:
-        CPU: AnyCPU
-        OS: AnyOS
+        CPU: x86_64
+        OS: Linux
   - first:
-      iPhone: iOS
+      Standalone: Linux64
     second:
       enabled: 1
       settings:
-        CPU: AnyCPU
+        CPU: x86_64
