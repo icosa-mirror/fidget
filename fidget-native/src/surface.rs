@@ -1,9 +1,10 @@
 //! Surface normals from Fidget's expression, rather than triangle averaging.
 //!
 //! A face's centroid selects an expression trace. We evaluate that trace's
-//! differentiable branch at each corner, retaining separate render vertices
-//! when normals differ. This is face-interior classification, not provenance
-//! exported by the mesher: a triangle crossing a branch boundary is a limitation.
+//! branch at each corner, retaining separate render vertices when normals
+//! differ. Some operators can still change derivative within the traced branch.
+//! Use the face-interior limit when it agrees with the triangle and extrapolating
+//! to a corner produces a strongly divergent normal.
 use fidget_core::{
     eval::Function,
     shape::{EzShape, ShapeBulkEval, ShapeTracingEval, ShapeVars},
@@ -67,9 +68,10 @@ impl SurfaceWorkspace {
             }
             let (branch, point_branch) = &branches[&key];
             let points = face.map(|i| mesh.vertices[i]);
-            let xs = points.map(|p| Grad::new(p.x, 1.0, 0.0, 0.0));
-            let ys = points.map(|p| Grad::new(p.y, 0.0, 1.0, 0.0));
-            let zs = points.map(|p| Grad::new(p.z, 0.0, 0.0, 1.0));
+            let samples = [points[0], points[1], points[2], centroid];
+            let xs = samples.map(|p| Grad::new(p.x, 1.0, 0.0, 0.0));
+            let ys = samples.map(|p| Grad::new(p.y, 0.0, 1.0, 0.0));
+            let zs = samples.map(|p| Grad::new(p.z, 0.0, 0.0, 1.0));
             let gradients = self
                 .gradient
                 .eval_with_vars(
@@ -81,14 +83,8 @@ impl SurfaceWorkspace {
                 )
                 .ok()?;
             // Release the evaluator borrow before a possible face-interior query.
-            let gradients: [Grad; 3] = gradients.try_into().ok()?;
-            let xs = [Grad::new(centroid.x, 1.0, 0.0, 0.0)];
-            let ys = [Grad::new(centroid.y, 0.0, 1.0, 0.0)];
-            let zs = [Grad::new(centroid.z, 0.0, 0.0, 1.0)];
-            let g = self
-                .gradient
-                .eval_with_vars(branch, &xs, &ys, &zs, values)
-                .ok()?[0];
+            let gradients: [Grad; 4] = gradients.try_into().ok()?;
+            let g = gradients[3];
             let mut n = Vector3::new(g.dx, g.dy, g.dz);
             let mut len = n.norm();
             if !len.is_finite() || len == 0.0 {
@@ -140,6 +136,9 @@ impl SurfaceWorkspace {
             } else {
                 None
             };
+            let face_normal = (points[1] - points[0])
+                .cross(&(points[2] - points[0]))
+                .try_normalize(0.0);
             let mut triangle = Vector3::zeros();
             for corner in 0..3 {
                 let g = gradients[corner];
@@ -156,10 +155,21 @@ impl SurfaceWorkspace {
                 // Frozen absolute-value branches can oppose a dynamic sign
                 // comparison at corners a few ulps across the surface. Keep
                 // the analytic direction in the face-interior hemisphere.
-                if let Some(reference) = interior_normal
-                    && normal.dot(&reference) < 0.0
-                {
-                    normal = -normal;
+                if let Some(reference) = interior_normal {
+                    let alignment = normal.dot(&reference);
+                    // A trace freezes min/max choices, but operations such as
+                    // abs and modulo can still switch derivatives at a corner.
+                    // If the interior gradient agrees with the triangle and the
+                    // corner departs by over 45° even after a hemisphere flip,
+                    // keep the face-interior limit.
+                    if alignment.abs() < std::f32::consts::FRAC_1_SQRT_2
+                        && face_normal
+                            .is_some_and(|face| face.dot(&reference) > 0.9)
+                    {
+                        normal = reference;
+                    } else if alignment < 0.0 {
+                        normal = -normal;
+                    }
                 }
                 // Treat signed zeros as equal; no angular/position tolerance is used.
                 for n in normal.iter_mut() {
@@ -194,6 +204,88 @@ mod tests {
     use super::*;
     use fidget_core::{context::Tree, var::Var};
     use fidget_mesh::{Octree, Settings};
+
+    #[test]
+    fn stair_union_keeps_render_normals_on_step_faces() {
+        fn exact_box([x, y, z]: [Tree; 3], [w, h, d]: [f32; 3]) -> Tree {
+            let x = x.abs() - w;
+            let y = y.abs() - h;
+            let z = z.abs() - d;
+            (x.max(0.0).square() + y.max(0.0).square() + z.max(0.0).square())
+                .sqrt()
+                + x.max(y.max(z)).min(0.0)
+        }
+
+        // The default Unity Joins scene: a Mercury stair union of two exact boxes.
+        let (x, y, z) = Tree::axes();
+        let a = exact_box([x.clone(), y.clone(), z.clone()], [0.78, 0.22, 0.3]);
+        let b = exact_box([x + 0.14, y - 0.135, z], [0.22, 0.8, 0.62]);
+        let radius = 0.18f32;
+        let step = radius / 3.0;
+        let u = b.clone() - radius;
+        let stairs = (u.clone()
+            + a.clone()
+            + ((u - a.clone() + step).modulo(2.0 * step) - step).abs())
+            * 0.5;
+        let shape = VmShape::from(a.min(b).min(stairs));
+        let values = ShapeVars::new();
+        for depth in [7, 8] {
+            let input = Octree::build(
+                &shape.bind(&values).unwrap(),
+                &Settings {
+                    depth,
+                    world_to_model: nalgebra::Matrix4::new_translation(
+                        &Vector3::new(-0.00000036, 0.13444942, -0.00000036),
+                    ) * nalgebra::Matrix4::new_scaling(
+                        1.0106683,
+                    ),
+                    threads: None,
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .walk_dual();
+            let positions = input.vertices.clone();
+            let faces = input.triangles.clone();
+            let (output, normals) = SurfaceWorkspace::default()
+                .prepare(&shape, &values, input)
+                .unwrap();
+            assert_eq!(faces.len(), output.triangles.len());
+            let mut area = 0.0;
+            let mut misaligned_area = 0.0;
+            for (before, after) in faces.iter().zip(&output.triangles) {
+                let [a, b, c] = [
+                    positions[before[0]],
+                    positions[before[1]],
+                    positions[before[2]],
+                ];
+                for corner in 0..3 {
+                    assert_eq!(
+                        positions[before[corner]],
+                        output.vertices[after[corner]]
+                    );
+                }
+                let cross = (b - a).cross(&(c - a));
+                let double_area = cross.norm();
+                if double_area > 1e-8 {
+                    area += double_area;
+                    let face_normal = cross / double_area;
+                    if after
+                        .iter()
+                        .any(|&index| normals[index].dot(&face_normal) < 0.5)
+                    {
+                        misaligned_area += double_area;
+                    }
+                }
+            }
+            let fraction = misaligned_area / area;
+            assert!(
+                fraction < 0.035,
+                "depth {depth}: {:.2}% misaligned area",
+                fraction * 100.0
+            );
+        }
+    }
 
     #[test]
     fn boolean_surface_normals_preserve_geometry_and_surface_derivatives() {
