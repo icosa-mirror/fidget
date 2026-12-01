@@ -88,16 +88,13 @@ impl SurfaceWorkspace {
             let mut n = Vector3::new(g.dx, g.dy, g.dz);
             let mut len = n.norm();
             if !len.is_finite() || len == 0.0 {
-                // Dual contouring may collapse a face to a pole. Its
-                // centroid is singular too; sample the selected
-                // branch symmetrically to recover a finite normal.
+                // A singular analytic gradient can come from a signed
+                // length. Freezing its sign at a zero crossing makes the
+                // traced field unsigned and can give a spurious slope.
+                // Sample the full field first so the probe crosses both
+                // sides of the original signed surface.
                 let step = centroid.abs().max().max(1.0) * 1e-4;
-                // A signed-distance formula may select a zero-valued
-                // sign branch exactly on a planar face. That trace is
-                // locally constant even though the full field has a
-                // valid derivative across the face. Try the full field
-                // only after the selected branch cannot recover one.
-                for sample_tape in [point_branch, &tape] {
+                for sample_tape in [&tape, point_branch] {
                     for axis in 0..3 {
                         let mut hi = centroid;
                         let mut lo = centroid;

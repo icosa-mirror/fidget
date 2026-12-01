@@ -52,7 +52,7 @@ static partial class ShapeLibraryChecks
             Near(Value(capsule,q),MathF.Sqrt(q.x*q.x+capY*capY+q.z*q.z)-0.3f);
             Near(Value(torus,q),MathF.Sqrt((radial-0.8f)*(radial-0.8f)+q.y*q.y)-0.2f);
             Near(Value(polygon,q),NumericBox(new Vector3(q.x,q.y,0),new Vector3(1,0.7f,100)));
-            // Compare the signed formulation against IQ's original distance construction.
+            // Evaluate IQ's original distance independently of the expression graph.
             var xTunnel = MathF.Abs(q.x);
             var yTunnel = -q.y;
             var floor = yTunnel - 0.45f;
