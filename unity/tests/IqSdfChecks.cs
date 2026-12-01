@@ -40,6 +40,7 @@ static partial class ShapeLibraryChecks
         var polygon = IqSdf.sdPolygon(new[]{new Expression2(-1,-0.7f),new Expression2(1,-0.7f),new Expression2(1,0.7f),new Expression2(-1,0.7f)},p.xy);
         var ellipse = IqSdf.sdEllipse(p.xy,new Expression2(1.3f,0.7f));
         var bezier = IqSdf.sdBezier(p.xy,new Expression2(-1,0),new Expression2(0,1),new Expression2(1,0));
+        var tunnel = s.Tunnel(new Expression2(0.5f, 0.45f));
         foreach (var q in points)
         {
             Near(Value(sphere,q),MathF.Sqrt(q.x*q.x+q.y*q.y+q.z*q.z)-0.8f);
@@ -51,6 +52,15 @@ static partial class ShapeLibraryChecks
             Near(Value(capsule,q),MathF.Sqrt(q.x*q.x+capY*capY+q.z*q.z)-0.3f);
             Near(Value(torus,q),MathF.Sqrt((radial-0.8f)*(radial-0.8f)+q.y*q.y)-0.2f);
             Near(Value(polygon,q),NumericBox(new Vector3(q.x,q.y,0),new Vector3(1,0.7f,100)));
+            // Compare the signed formulation against IQ's original distance construction.
+            var xTunnel = MathF.Abs(q.x);
+            var yTunnel = -q.y;
+            var floor = yTunnel - 0.45f;
+            var outsideWidth = MathF.Max(xTunnel - 0.5f, 0);
+            var side = yTunnel > 0 ? xTunnel - 0.5f : MathF.Sqrt(q.x*q.x + q.y*q.y) - 0.5f;
+            var belowFloor = MathF.Max(floor, 0);
+            var original = MathF.Sqrt(MathF.Min(outsideWidth*outsideWidth + floor*floor, side*side + belowFloor*belowFloor));
+            Near(Value(tunnel,q), MathF.Max(side, floor) < 0 ? -original : original);
             // Numerical minimization is independent of IQ's closed-form roots.
             float ellipseDistance = MinCurve(t => {
                 double x=1.3*Math.Cos(t)-Math.Abs(q.x),y=0.7*Math.Sin(t)-Math.Abs(q.y);
@@ -89,6 +99,60 @@ static partial class ShapeLibraryChecks
         NativeIqMesh(s,IqSdf.opTwist(q => IqSdf.sdBox(q,new Expression3(0.5f,0.7f,0.4f)),p,0.7f),"twisted box");
         Console.WriteLine($"PASS: IQ {overloads} overloads compiled natively; {probes} finite probes; independent distance/closest-point checks; six native meshes with surface normals");
         CheckSharpPrimitiveMeshes(s);
+        CheckTunnelWallNormals(s, tunnel);
+    }
+
+    static unsafe void CheckTunnelWallNormals(ShapeBuilder builder, Expression profile)
+    {
+        using var shape = builder.Compile(builder.ExtrudeZExact(profile, -0.12f, 0.12f));
+        var mesher = shape.CreateMesher();
+        IntPtr mesh = IntPtr.Zero;
+        try
+        {
+            // The Architectural example's fitted sampling grid reproduces the flipped wall normals.
+            var center = new Vector3(-0.00000035762787f, -0.035000503f, -0.0000003874302f);
+            var extent = new Vector3(1.0599996f, 1.1019999f, 0.4239999f);
+            var bounds = new Native.Bounds { Min = center - extent, Max = center + extent };
+            var options = new Native.Sampling { Depth = 7, RegularBounds = 1 };
+            Native.Check(Native.fidget_mesher_sample_v3(mesher, null, 0, in bounds, options, out _, out mesh), "tunnel mesh");
+            Native.Check(Native.fidget_mesh_prepare_surface_normals(mesher, mesh), "tunnel normals");
+            Native.Check(Native.fidget_mesh_get_counts(mesh, out var counts), "tunnel counts");
+            var vertices = new Vector3[counts.Vertices];
+            var indices = new uint[counts.Indices];
+            var normals = new Vector3[counts.Vertices];
+            fixed (Vector3* positions = vertices)
+            fixed (uint* triangles = indices)
+            fixed (Vector3* renderNormals = normals)
+            {
+                Native.Check(Native.fidget_mesh_copy_to(mesh, positions, counts.Vertices, triangles, counts.Indices, out _), "tunnel buffers");
+                Native.Check(Native.fidget_mesh_write_normals(mesh, renderNormals, counts.Vertices), "tunnel normal buffer");
+            }
+
+            int checkedFaces = 0;
+            for (int i = 0; i < indices.Length; i += 3)
+            {
+                var a = vertices[indices[i]];
+                var b = vertices[indices[i + 1]];
+                var c = vertices[indices[i + 2]];
+                var centroid = (a + b + c) / 3f;
+                float side = MathF.Abs(centroid.x) - 0.5f;
+                if (centroid.y >= 0 || side <= MathF.Max(-centroid.y - 0.45f, MathF.Abs(centroid.z) - 0.12f) ||
+                    Vector3.Cross(b - a, c - a).sqrMagnitude < 1e-16f)
+                    continue;
+
+                float outward = MathF.Sign(centroid.x);
+                for (int corner = 0; corner < 3; corner++)
+                    Approx(normals[indices[i + corner]].x * outward, 1, 0.01f, "tunnel wall normal");
+                checkedFaces++;
+            }
+            if (checkedFaces == 0) throw new Exception("No tunnel wall faces were checked");
+            Console.WriteLine($"PASS: {checkedFaces} tunnel wall faces retain outward normals");
+        }
+        finally
+        {
+            Native.fidget_mesh_free(mesh);
+            Native.fidget_mesher_free(mesher);
+        }
     }
 
     static void CheckSharpPrimitiveMeshes(ShapeBuilder builder)

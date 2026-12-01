@@ -275,9 +275,11 @@ namespace Icosa.Fidget
         }
         public static Expression sdTunnel(Expression2 p,Expression2 wh)
         {
-            p.x=abs(p.x);p.y=-p.y;var q=p-wh;var d1=dot2(new Expression2(max(q.x,0),q.y));
-            q.x=choose(p.y.GreaterThan(0),q.x,length(p)-wh.x);var d2=dot2(new Expression2(q.x,max(q.y,0)));
-            var d=sqrt(min(d1,d2));return choose(max(q.x,q.y).LessThan(0),-d,d);
+            // Above the spring line the side is a circle; below it the walls are straight.
+            // Keep the side and floor distances signed through the surface.
+            var side = choose(p.y.LessThan(0), abs(p.x), length(p)) - wh.x;
+            var q = new Expression2(side, -p.y - wh.y);
+            return length(max(q, 0)) + min(max(q.x, q.y), 0);
         }
         public static Expression sdStairs(Expression2 p,Expression2 wh,Expression n)
         {
