@@ -12,6 +12,9 @@ import sys
 
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "unity"))
+from native_build_inputs import fingerprint
+
 TARGETS = {
     "x86_64-pc-windows-msvc": "fidget_native.dll",
     "aarch64-apple-darwin": "libfidget_native.dylib",
@@ -130,6 +133,7 @@ def main():
     parser.add_argument("--android-ndk", default=os.environ.get("ANDROID_NDK_HOME") or os.environ.get("ANDROID_NDK_ROOT"))
     parser.add_argument("--smoke", action="store_true", help="Run the C ABI smoke test; requires a matching desktop host")
     args = parser.parse_args()
+    inputs = fingerprint(ROOT)
     env = os.environ.copy()
     env["CARGO_TERM_COLOR"] = "never"
     rust_version = capture(["rustc", "-vV"], env)
@@ -178,6 +182,8 @@ def main():
         link_ios_probe(args.target, library, native_libs, build_dir, env)
     if args.smoke:
         desktop_smoke(args.target, library, env)
+    if fingerprint(ROOT) != inputs:
+        raise ValueError("Native build inputs changed during the build; rerun it")
 
     package = ROOT / "target/native-artifacts" / args.target
     package.mkdir(parents=True, exist_ok=True)
@@ -189,7 +195,7 @@ def main():
     commit = capture(["git", "rev-parse", "HEAD"], env).strip()
     dirty = bool(capture(["git", "status", "--porcelain", "--untracked-files=normal"], env).strip())
     (package / "BUILD-INFO.txt").write_text(
-        f"ABI: 10\nTarget: {args.target}\nSource commit: {commit}\nWorking tree dirty: {dirty}\n"
+        f"ABI: 10\nTarget: {args.target}\nBuild inputs: {inputs}\nSource commit: {commit}\nWorking tree dirty: {dirty}\n"
         f"{rust_version}{ndk_info}\nNative static libs: {native_libs}\n"
         f"Desktop C smoke executed: {args.smoke}\niOS C probe linked: {ios}\n",
         encoding="utf-8",

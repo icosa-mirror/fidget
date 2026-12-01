@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 import uuid
+from native_build_inputs import fingerprint
 
 ROOT = Path(__file__).resolve().parent.parent
 PLATFORMS = {
@@ -109,6 +110,7 @@ def main():
     if not args.install_local and args.output.exists():
         parser.error("Output already exists; choose a new destination to avoid stale native plugins")
     sources = {}
+    inputs = fingerprint(ROOT)
     for target in args.targets:
         source = args.artifacts / target
         if not source.is_dir():
@@ -116,6 +118,8 @@ def main():
         info = (source / "BUILD-INFO.txt").read_text()
         if "ABI: 10\n" not in info:
             parser.error(f"{target} needs ABI-v10 artifacts for cubic meshing bounds")
+        if f"Build inputs: {inputs}" not in info.splitlines():
+            parser.error(f"{target} was built from different sources. Build or download the matching artifact.")
         if not (source / PLATFORMS[target][1]).is_file():
             parser.error(f"Missing library for {target}")
         sources[target] = source.resolve()

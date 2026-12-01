@@ -12,6 +12,7 @@ on:
       - 'examples/unity/Assets/FidgetExamples.meta'
       - 'fidget-core/**'
       - 'fidget-mesh/**'
+      - 'fidget-shapes/**'
       - 'workspace-hack/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
@@ -142,6 +143,38 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  unity-dev-bundle:
+    name: Publish matching development bundle
+    if: github.event_name == 'push' && github.ref_type == 'branch' && github.repository == 'icosa-mirror/fidget'
+    needs: unity-package
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    concurrency:
+      group: fidget-unity-dev-bundles
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: fidget-unity-packages
+          path: target/upm-publication
+      - name: Publish native bundle keyed to the build inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          INPUTS=$(python3 unity/native_build_inputs.py)
+          BUNDLE="fidget-unity-native-$INPUTS.zip"
+          if ! gh release view unity-dev >/dev/null 2>&1; then
+            gh release create unity-dev --target "$GITHUB_SHA" --prerelease \
+              --title "Unity development native bundles" \
+              --notes "Recent native CI builds for source checkouts. Each archive is keyed to its build inputs."
+          fi
+          ASSETS=$(gh release view unity-dev --json assets --jq '.assets[].name')
+          if [[ $'\n'"$ASSETS"$'\n' != *$'\n'"$BUNDLE"$'\n'* ]]; then
+            mv target/upm-publication/fidget-unity-native.zip "target/upm-publication/$BUNDLE"
+            gh release upload unity-dev "target/upm-publication/$BUNDLE"
+          fi
   unity-release:
     name: Publish Unity release
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'unity-v') && github.repository == 'icosa-mirror/fidget'
@@ -167,14 +200,17 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           VERSION=$(python3 -c 'import json; print(json.load(open("unity/com.icosa.fidget/package.json"))["version"])')
+          INPUTS=$(python3 unity/native_build_inputs.py)
+          BUNDLE="target/upm-publication/fidget-unity-native-$INPUTS.zip"
           test "$RELEASE_TAG" = "unity-v$VERSION"
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release create "$RELEASE_TAG" --verify-tag --draft --title "Fidget Unity $VERSION" \
               --notes "Complete Unity package and native libraries for the example checkout."
           fi
           if test "$(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft')" = true; then
+            mv target/upm-publication/fidget-unity-native.zip "$BUNDLE"
             gh release upload "$RELEASE_TAG" --clobber \
-              target/upm-publication/fidget-unity.tgz target/upm-publication/fidget-unity-native.zip
+              target/upm-publication/fidget-unity.tgz "$BUNDLE"
           fi
           gh auth setup-git
           python3 unity/publish_upm.py --artifacts target/upm-publication \

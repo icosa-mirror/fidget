@@ -2,8 +2,9 @@
 
 Clone a published `unity-v<version>` release tag to get this sample project and
 its matching package source. Open this directory with **Unity 6000.6.0f1**
-(Unity 6.6), using **URP 17.6.0**. On first open, Unity downloads the native
-libraries for the checkout's package version. Open an example under
+(Unity 6.6), using **URP 17.6.0**. On first open, Unity downloads native libraries
+built from the same Rust and managed runtime sources. Successful branch builds
+also supply matching libraries for untagged checkouts. Open an example under
 **Assets/FidgetExamples/Scenes** and press Play.
 
 ## Finding an example
@@ -61,9 +62,10 @@ other Unity project. Runtime code lives in `unity/com.icosa.fidget`.
 
 The manifest and lockfile use `file:../../../unity/com.icosa.fidget`. Managed
 code changes are picked up by Unity from this checkout. The initial download
-requires internet access. For unpublished versions or local Rust changes, build
-and install the native plugin manually. Close the Editor before replacing a
-loaded native plugin.
+requires internet access. When a matching CI build is unavailable, build and
+install the native plugin manually. The sample checks the recorded build inputs
+before Play or a player build. Restart Unity after changing the native build
+inputs so it can load the matching plugin.
 
 On Apple Silicon, run these commands from the repository root:
 

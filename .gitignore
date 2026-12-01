@@ -1,5 +1,6 @@
 /target
 /local
+__pycache__/
 /unity/com.icosa.fidget/Runtime/Plugins/
 /unity/com.icosa.fidget/Runtime/Plugins.meta
 *.dot

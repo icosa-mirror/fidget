@@ -15,12 +15,16 @@ To release, update the version in `com.icosa.fidget/package.json`, then tag the
 reviewed source commit `unity-v<version>` and push the tag to `icosa-mirror/fidget`.
 The native workflow builds all eight targets, assembles one package, updates the
 Git package branches together, and publishes versioned download assets on GitHub.
-Ordinary branch pushes build without publishing.
+Ordinary Unity branch pushes keep the stable UPM URLs on their released package.
+A successful branch build also uploads its native bundle to the Unity
+development release, using a fingerprint of the Rust build and managed runtime
+sources as its asset name.
 
 The [example project](../examples/unity/README.md#source-and-packaging) uses this
 checkout's `com.icosa.fidget` source through a relative package path. The Unity
-Editor installs the matching native release bundle on first open. Use
-`package_unity.py --install-local` for native development and unpublished builds.
+Editor installs a bundle only if its build inputs match the checkout. This works
+for stable tags and successful untagged CI builds. Use
+`package_unity.py --install-local` with a local build for inputs that CI has not built.
 
 The runnable project's
 `examples/unity/Assets/FidgetExamples` folder is the single source for UPM samples;
