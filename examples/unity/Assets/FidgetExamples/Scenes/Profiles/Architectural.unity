@@ -346,7 +346,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Icosa.Fidget.Samples::FidgetExamples.TunnelExample
   Continuous: 0
-  Detail: 6
+  Detail: 8
   Bounds:
     m_Center: {x: -0.00000035762787, y: -0.035000503, z: -0.0000003874302}
     m_Extent: {x: 1.0599996, y: 1.1019999, z: 0.4239999}
