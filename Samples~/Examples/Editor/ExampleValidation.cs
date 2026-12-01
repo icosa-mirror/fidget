@@ -26,28 +26,31 @@ namespace FidgetExamples.Editor
             {
                 foreach (var entry in entries)
                 {
-                    var mesh = scene.GetRootGameObjects().Select(g => g.GetComponent(entry.Type)).OfType<FidgetMesh>().Single();
+                    var mesh = scene.GetRootGameObjects().Where(g => entry.Type != typeof(JoinExample) || g.name == entry.Title)
+                        .Select(g => g.GetComponent(entry.Type)).OfType<FidgetMesh>().Single();
                     entry.Type.GetMethod("Rebuild").Invoke(mesh, null);
-                    var result = ExampleMeshChecks.Apply(mesh);
-                    vertices += result.vertexCount;
-                    var before = result.vertices;
-                    var parameters = mesh.Parameters;
                     var bounds = (Bounds)entry.Type.GetField("Bounds").GetValue(mesh);
-                    CheckBounds(entry.Type.Name, before, bounds);
-                    var changed = new Dictionary<string, bool>();
-                    ExampleControls.Sweep(mesh, control =>
+                    ExampleControls.ForEachJoinStyle(mesh, () =>
                     {
-                        var after = ExampleMeshChecks.Apply(mesh).vertices;
-                        CheckBounds(entry.Type.Name + " at " + control, after, bounds);
-                        if (!ReferenceEquals(parameters, mesh.Parameters)) throw new Exception("Property change rebuilt the graph");
-                        bool different = before.Length != after.Length;
-                        for (int j = 0; !different && j < before.Length; j++)
-                            different = (before[j] - after[j]).sqrMagnitude > 0.000001f;
-                        changed[control] = different || (changed.TryGetValue(control, out var earlier) && earlier);
+                        var label = mesh is JoinExample join ? $"{join.Style} {mesh.name}" : entry.Type.Name;
+                        var before = ExampleMeshChecks.Apply(mesh).vertices;
+                        var parameters = mesh.Parameters;
+                        CheckBounds(label, before, bounds);
+                        var changed = new Dictionary<string, bool>();
+                        ExampleControls.Sweep(mesh, control =>
+                        {
+                            var after = ExampleMeshChecks.Apply(mesh).vertices;
+                            CheckBounds(label + " at " + control, after, bounds);
+                            if (!ReferenceEquals(parameters, mesh.Parameters)) throw new Exception("Property change rebuilt the graph");
+                            bool different = before.Length != after.Length;
+                            for (int j = 0; !different && j < before.Length; j++)
+                                different = (before[j] - after[j]).sqrMagnitude > 0.000001f;
+                            changed[control] = different || (changed.TryGetValue(control, out var earlier) && earlier);
+                        });
+                        foreach (var control in changed)
+                            if (!control.Value && control.Key != "combined sliders") throw new Exception(label + " ignored " + control.Key);
                     });
-                    foreach (var control in changed)
-                        if (!control.Value && control.Key != "combined sliders") throw new Exception(entry.Type.Name + " ignored " + control.Key);
-                    ExampleMeshChecks.Apply(mesh);
+                    vertices += ExampleMeshChecks.Apply(mesh).vertexCount;
                 }
                 ExampleRender.Capture(scene, name);
                 return "PASS " + name + ": " + entries.Length + " meshes; " + vertices + " vertices; finite normals, parameter sweep and bounds";

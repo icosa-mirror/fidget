@@ -1,6 +1,6 @@
 ABI: 10
 Target: x86_64-linux-android
-Source commit: f6218d981832b08e4daf24ba13470910363e26ea
+Source commit: a90f6c1b1b90cc92e8e464b48ce288c9fbf8d0a9
 Working tree dirty: False
 rustc 1.95.0 (59807616e 2026-04-14)
 binary: rustc
