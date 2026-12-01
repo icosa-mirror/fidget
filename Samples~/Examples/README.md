@@ -24,8 +24,11 @@ The repetition and CSG recipes combine shapes when demonstrating those operation
 Profiles use thin extrusions so they can be meshed.
 
 Open **Transforms/Shells** to see wall thickness in a cutaway. In
-**Combinations/Booleans**, adjust Separation to compare the filled overlap
-of a union with the opening in an exclusive-or. **Transforms/Elongation**
+**Combinations/Joins**, press Play and change Style on Union, Intersection,
+or Subtraction to compare all five joins on the same two shapes. Count
+sets the number of columns or stairs. In **Combinations/Booleans**, adjust
+Separation to compare the filled overlap of a union with the opening in an
+exclusive-or. **Transforms/Elongation**
 shows the XY midsection of the same elongated sphere in both cases. Contour
 levels are spaced 0.05 local units apart. In **Solids/DistanceBounds**, select
 the octahedron and adjust the probe's Tip Distance to compare exact and bound

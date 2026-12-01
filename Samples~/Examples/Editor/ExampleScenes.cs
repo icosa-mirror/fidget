@@ -33,6 +33,7 @@ namespace FidgetExamples.Editor
                     var entry = entries[i];
                     var go = new GameObject(entry.Title);
                     var mesh = (FidgetMesh)go.AddComponent(entry.Type);
+                    if (mesh is JoinExample join) join.Operation = entry.JoinOperation;
                     var bounds = ExampleBounds.Fit(mesh, entry);
                     ExampleSceneLayout.Place(mesh, bounds, entry, i, entries.Length);
                     // Native meshes are runtime resources, never serialized into scene assets.
