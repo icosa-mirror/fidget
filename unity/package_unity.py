@@ -3,6 +3,7 @@
 import argparse
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 import uuid
 
@@ -17,6 +18,7 @@ PLATFORMS = {
     "aarch64-apple-ios": ("iOS", "libfidget_native.a", "iPhone", "iOS", "AnyCPU", None),
     "aarch64-apple-ios-sim": ("iOS", "libfidget_native.a", "iPhone", "iOS", "AnyCPU", None),
 }
+IOS_TARGETS = ("aarch64-apple-ios", "aarch64-apple-ios-sim")
 
 
 def guid(path):
@@ -57,7 +59,24 @@ PluginImporter:
 
 
 def add_plugins(package, sources):
-    for target, source in sources:
+    if all(target in sources for target in IOS_TARGETS):
+        relative = Path("Runtime/Plugins/iOS/FidgetNative.xcframework")
+        destination = package / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run([
+            "xcodebuild", "-create-xcframework",
+            "-library", str(sources[IOS_TARGETS[0]] / "libfidget_native.a"),
+            "-library", str(sources[IOS_TARGETS[1]] / "libfidget_native.a"),
+            "-output", str(destination.resolve()),
+        ], check=True)
+        destination.with_suffix(".xcframework.meta").write_text(
+            plugin_meta(relative.as_posix(), PLATFORMS[IOS_TARGETS[0]])
+        )
+        for target in IOS_TARGETS:
+            shutil.copy2(sources[target] / "BUILD-INFO.txt", destination.parent / f"{target}-BUILD-INFO.txt")
+        sources = {target: source for target, source in sources.items() if target not in IOS_TARGETS}
+
+    for target, source in sources.items():
         platform = PLATFORMS[target]
         relative = Path("Runtime/Plugins") / platform[0] / platform[1]
         destination = package / relative
@@ -70,7 +89,7 @@ def add_plugins(package, sources):
 def add_metadata(package):
     # Stable identities across package rebuilds. Unity fills in importer defaults.
     for path in list(package.rglob("*")):
-        if path.name.endswith(".meta"):
+        if path.name.endswith(".meta") or any(parent.suffix == ".xcframework" for parent in path.parents):
             continue
         meta = path.with_name(f"{path.name}.meta")
         if not meta.exists():
@@ -87,11 +106,9 @@ def main():
                              help="Install native plugins into the package used by this checkout's Unity example")
     parser.add_argument("--targets", nargs="+", choices=PLATFORMS, required=True)
     args = parser.parse_args()
-    if "aarch64-apple-ios" in args.targets and "aarch64-apple-ios-sim" in args.targets:
-        parser.error("Select either iOS device or simulator; never link both ARM64 archives")
     if not args.install_local and args.output.exists():
         parser.error("Output already exists; choose a new destination to avoid stale native plugins")
-    sources = []
+    sources = {}
     for target in args.targets:
         source = args.artifacts / target
         if not source.is_dir():
@@ -101,7 +118,7 @@ def main():
             parser.error(f"{target} needs ABI-v10 artifacts for cubic meshing bounds")
         if not (source / PLATFORMS[target][1]).is_file():
             parser.error(f"Missing library for {target}")
-        sources.append((target, source))
+        sources[target] = source.resolve()
     package_source = ROOT / "unity/com.icosa.fidget"
     if args.install_local:
         with tempfile.TemporaryDirectory() as temporary:
@@ -109,13 +126,30 @@ def main():
             add_plugins(package, sources)
             add_metadata(package)
             shutil.copytree(package / "Runtime", package_source / "Runtime", dirs_exist_ok=True)
+            if any(target in sources for target in IOS_TARGETS):
+                ios = package_source / "Runtime/Plugins/iOS"
+                if all(target in sources for target in IOS_TARGETS):
+                    (ios / "libfidget_native.a").unlink(missing_ok=True)
+                    (ios / "libfidget_native.a.meta").unlink(missing_ok=True)
+                    (ios / "BUILD-INFO.txt").unlink(missing_ok=True)
+                    (ios / "BUILD-INFO.txt.meta").unlink(missing_ok=True)
+                else:
+                    framework = ios / "FidgetNative.xcframework"
+                    if framework.exists():
+                        shutil.rmtree(framework)
+                    framework.with_suffix(".xcframework.meta").unlink(missing_ok=True)
+                    for target in IOS_TARGETS:
+                        (ios / f"{target}-BUILD-INFO.txt").unlink(missing_ok=True)
+                        (ios / f"{target}-BUILD-INFO.txt.meta").unlink(missing_ok=True)
+            (package_source / "Runtime/Plugins/.fidget-release").unlink(missing_ok=True)
         print(f"Installed {len(sources)} target(s): {package_source / 'Runtime/Plugins'}")
         return
 
     shutil.copytree(package_source, args.output,
-                    ignore=shutil.ignore_patterns("Plugins", "Plugins.meta"))
+                    ignore=shutil.ignore_patterns("Plugins", "Plugins.meta", ".DS_Store", ".DS_Store.meta"))
     # The runnable Unity project is the single source for the UPM sample assets.
-    shutil.copytree(ROOT / "examples/unity/Assets/FidgetExamples", args.output / "Samples~/Examples")
+    shutil.copytree(ROOT / "examples/unity/Assets/FidgetExamples", args.output / "Samples~/Examples",
+                    ignore=shutil.ignore_patterns(".DS_Store", ".DS_Store.meta"))
     shutil.copy2(ROOT / "examples/unity/Assets/FidgetExamples.meta", args.output / "Samples~/Examples.meta")
     shutil.copy2(ROOT / "LICENSE.txt", args.output / "LICENSE.md")
     add_plugins(args.output, sources)

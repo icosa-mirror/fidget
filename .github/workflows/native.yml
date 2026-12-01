@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, feature/unity-native-platform-builds]
+    tags: ['unity-v*']
     paths: &native_paths
       - 'fidget-native/**'
       - 'unity/**'
@@ -99,7 +100,7 @@ jobs:
         env:
           NATIVE_TARGET: ${{ matrix.target }}
           SMOKE_FLAG: ${{ matrix.smoke && '--smoke' || '' }}
-        run: python fidget-native/build.py --target "$NATIVE_TARGET" $SMOKE_FLAG
+        run: python fidget-native/build.py --target "$NATIVE_TARGET" ${SMOKE_FLAG:+"$SMOKE_FLAG"}
       - uses: actions/upload-artifact@v4
         with:
           name: fidget-native-${{ matrix.target }}
@@ -110,29 +111,73 @@ jobs:
   unity-package:
     name: Assemble Unity packages
     needs: native
-    runs-on: ubuntu-22.04
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
           pattern: fidget-native-*
           path: target/ci-artifacts
-      - name: Assemble device package
+      - name: Assemble complete Unity package
         run: |
           python3 unity/package_unity.py --artifacts target/ci-artifacts \
-            --output target/unity-device/package --targets \
+            --output target/unity/package --targets \
             x86_64-pc-windows-msvc aarch64-apple-darwin x86_64-apple-darwin \
-            x86_64-unknown-linux-gnu aarch64-linux-android x86_64-linux-android aarch64-apple-ios
-          tar -czf target/fidget-unity-device.tgz -C target/unity-device package
-      - name: Assemble simulator package
-        run: |
-          python3 unity/package_unity.py --artifacts target/ci-artifacts \
-            --output target/unity-simulator/package --targets \
-            aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios-sim
-          tar -czf target/fidget-unity-simulator.tgz -C target/unity-simulator package
+            x86_64-unknown-linux-gnu aarch64-linux-android x86_64-linux-android \
+            aarch64-apple-ios aarch64-apple-ios-sim
+          COPYFILE_DISABLE=1 tar --no-xattrs -czf target/fidget-unity.tgz -C target/unity package
+          (cd target/unity/package/Runtime && python3 -m zipfile -c ../../../fidget-unity-native.zip Plugins Plugins.meta)
+          python3 unity/publish_upm.py --artifacts target --repository "$GITHUB_REPOSITORY" \
+            --run-id "$GITHUB_RUN_ID" --source-commit "$GITHUB_SHA" \
+            --work-dir "$RUNNER_TEMP/fidget-upm-verify" --dry-run
       - uses: actions/upload-artifact@v4
         with:
           name: fidget-unity-packages
-          path: target/fidget-unity-*.tgz
+          path: |
+            target/fidget-unity.tgz
+            target/fidget-unity-native.zip
           if-no-files-found: error
           retention-days: 14
+
+  unity-release:
+    name: Publish Unity release
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'unity-v') && github.repository == 'icosa-mirror/fidget'
+    needs: unity-package
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    concurrency:
+      group: fidget-upm-publication
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: fidget-unity-packages
+          path: target/upm-publication
+      - name: Publish package and native bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          VERSION=$(python3 -c 'import json; print(json.load(open("unity/com.icosa.fidget/package.json"))["version"])')
+          test "$RELEASE_TAG" = "unity-v$VERSION"
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --verify-tag --draft --title "Fidget Unity $VERSION" \
+              --notes "Complete Unity package and native libraries for the example checkout."
+          fi
+          if test "$(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft')" = true; then
+            gh release upload "$RELEASE_TAG" --clobber \
+              target/upm-publication/fidget-unity.tgz target/upm-publication/fidget-unity-native.zip
+          fi
+          gh auth setup-git
+          python3 unity/publish_upm.py --artifacts target/upm-publication \
+            --repository "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" \
+            --source-commit "$GITHUB_SHA" --work-dir "$RUNNER_TEMP/fidget-upm-publication"
+          gh release edit "$RELEASE_TAG" --draft=false

@@ -3,7 +3,7 @@
 Create implicit geometry in C#, compile its expression once, and update parameters
 without rebuilding the expression. Native libraries are included in the UPM
 package for Windows x64, macOS Intel/ARM64, Linux x64, Android ARM64/x64, and iOS
-ARM64. The evaluator uses Fidget's VM, not runtime-generated machine code.
+ARM64 device and simulator. The evaluator uses Fidget's VM, not runtime-generated machine code.
 
 ## Install
 
@@ -14,9 +14,9 @@ https://github.com/icosa-mirror/fidget.git#upm
 ```
 
 For reproducible projects, pin the published commit instead of the moving branch.
-Use the `upm-simulator` distribution for an ARM64 iOS simulator; do not install
-both iOS variants. No separate native-library download or Rust installation is
-needed. The package source directory alone does not contain the native binaries.
+The same package supports the iOS device and simulator SDKs. To install from a
+download, use the `fidget-unity.tgz` asset from a Unity release in Package Manager.
+The package includes the native libraries and requires no Rust installation.
 
 The committed example project uses Unity 6000.6.0f1 and URP 17.6.0. The runtime
 package requires Unity 6.3 or later. Import **Examples** from this package's Samples

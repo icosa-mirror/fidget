@@ -1,9 +1,10 @@
 # Fidget Unity examples
 
-This project uses the `unity/com.icosa.fidget` package from the same checkout.
-Install the native plugin for your Editor using the steps below. Open this
-directory with **Unity 6000.6.0f1** (Unity 6.6), using **URP 17.6.0**. Open an
-example under **Assets/FidgetExamples/Scenes** and press Play.
+Clone a published `unity-v<version>` release tag to get this sample project and
+its matching package source. Open this directory with **Unity 6000.6.0f1**
+(Unity 6.6), using **URP 17.6.0**. On first open, Unity downloads the native
+libraries for the checkout's package version. Open an example under
+**Assets/FidgetExamples/Scenes** and press Play.
 
 ## Finding an example
 
@@ -59,9 +60,10 @@ package's `Samples~/Examples`. Import **Examples** from Package Manager in any
 other Unity project. Runtime code lives in `unity/com.icosa.fidget`.
 
 The manifest and lockfile use `file:../../../unity/com.icosa.fidget`. Managed
-code changes are picked up by Unity from this checkout. Install matching native
-plugins before opening Unity on a fresh checkout, and rebuild them after changing
-Rust meshing code. Close the Editor before replacing a loaded native plugin.
+code changes are picked up by Unity from this checkout. The initial download
+requires internet access. For unpublished versions or local Rust changes, build
+and install the native plugin manually. Close the Editor before replacing a
+loaded native plugin.
 
 On Apple Silicon, run these commands from the repository root:
 
@@ -75,10 +77,9 @@ You can also download that platform's artifact from the **Native meshing librari
 run for this source revision and pass its containing directory as `--artifacts`.
 
 For a different Unity project, add the published package through Package Manager
-using `https://github.com/icosa-mirror/fidget.git#upm`. For ARM64 iOS simulator
-builds, use `https://github.com/icosa-mirror/fidget.git#upm-simulator`. Both
-distributions include their native libraries. Import **Examples** from the package
-to get the sample scenes.
+using `https://github.com/icosa-mirror/fidget.git#upm` or install the
+`fidget-unity.tgz` release download. Both install methods include all supported
+native libraries. Import **Examples** from the package to get the sample scenes.
 
 ## Validation and scene tools
 
