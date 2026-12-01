@@ -41,9 +41,8 @@ operation being demonstrated. Thin extrusions make the XY profiles visible.
 
 Each recipe derives from `FidgetMesh<T>` and overrides `Define`. Parameterized
 recipes bind their Inspector properties with `shape.Parameter`. Changing a property
-updates its mesh without rebuilding the expression. Detail is adjustable. Most recipes
-start at 6, Joins and slotted rotors start at 7, and Tunnel starts at 8 to resolve its creases.
-Bounds cover a sampled sweep of the demonstrated parameter range,
+updates its mesh without rebuilding the expression. Detail defaults to 6 (7 for column joins, stair joins and slotted rotors) and is
+adjustable. Bounds cover a sampled sweep of the demonstrated parameter range,
 including individual endpoints and combined settings. For example, the box exposes
 three half extents, the rounded box adds corner radius, and the regular star
 exposes point count, indentation, radius and extrusion depth. When extending a

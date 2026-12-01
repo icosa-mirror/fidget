@@ -41,9 +41,8 @@ namespace FidgetExamples.Editor
                 ExampleControls.Sweep(mesh, Include);
             });
             bounds.Expand(bounds.size * 0.2f + Vector3.one * 0.08f);
-            int detail = entry.Scene == "Repetition/Polar" || mesh is JoinExample ? 7 : 6;
-            if (mesh is TunnelExample) detail = 8; // Resolve the cap and wall creases across its fitted bounds.
-            ExampleMeshChecks.Configure(mesh, bounds, MeshNormals.Surface, detail);
+            bool fineDetail = entry.Scene == "Repetition/Polar" || mesh is JoinExample;
+            ExampleMeshChecks.Configure(mesh, bounds, MeshNormals.Surface, fineDetail ? 7 : 6);
             return bounds;
         }
     }
