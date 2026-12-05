@@ -1,0 +1,18 @@
+{
+  "name": "com.icosa.fidget",
+  "version": "0.11.2",
+  "displayName": "Fidget Native Meshing",
+  "description": "Parameterized implicit shapes and worker-job meshing into Unity MeshData.",
+  "unity": "6000.3",
+  "license": "MPL-2.0",
+  "dependencies": {
+    "com.unity.render-pipelines.universal": "17.3.0"
+  },
+  "samples": [
+    {
+      "displayName": "Examples",
+      "description": "Requires an active Universal Render Pipeline asset. Includes animated Booleans, interactive parameters, shared shapes, and a unified builder for profiles, solids, joins, repetition and deformations.",
+      "path": "Samples~/Examples"
+    }
+  ]
+}
