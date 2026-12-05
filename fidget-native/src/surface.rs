@@ -17,6 +17,19 @@ use std::collections::HashMap;
 
 type NormalKey = (usize, [u32; 3]);
 
+fn normalize_gradient(gradient: Vector3<f32>) -> Option<Vector3<f32>> {
+    if !gradient.iter().all(|component| component.is_finite()) {
+        return None;
+    }
+    let scale = gradient.abs().max();
+    if scale == 0.0 {
+        return None;
+    }
+    // Keep the largest component at one before squaring any component.
+    let scaled = gradient / scale;
+    Some(scaled / scaled.norm())
+}
+
 /// Evaluator allocations are retained by a mesher between requests.
 #[derive(Default)]
 pub(crate) struct SurfaceWorkspace {
@@ -85,9 +98,9 @@ impl SurfaceWorkspace {
             // Release the evaluator borrow before a possible face-interior query.
             let gradients: [Grad; 4] = gradients.try_into().ok()?;
             let g = gradients[3];
-            let mut n = Vector3::new(g.dx, g.dy, g.dz);
-            let mut len = n.norm();
-            if !len.is_finite() || len == 0.0 {
+            let mut interior_normal =
+                normalize_gradient(Vector3::new(g.dx, g.dy, g.dz));
+            if interior_normal.is_none() {
                 // A singular analytic gradient can come from a signed
                 // length. Freezing its sign at a zero crossing makes the
                 // traced field unsigned and can give a spurious slope.
@@ -95,6 +108,7 @@ impl SurfaceWorkspace {
                 // sides of the original signed surface.
                 let step = centroid.abs().max().max(1.0) * 1e-4;
                 for sample_tape in [&tape, point_branch] {
+                    let mut n = Vector3::zeros();
                     for axis in 0..3 {
                         let mut hi = centroid;
                         let mut lo = centroid;
@@ -122,33 +136,23 @@ impl SurfaceWorkspace {
                             .ok()?;
                         n[axis] = (a - b) / (2.0 * step);
                     }
-                    len = n.norm();
-                    if len.is_finite() && len > 0.0 {
+                    interior_normal = normalize_gradient(n);
+                    if interior_normal.is_some() {
                         break;
                     }
                 }
             }
-            let interior_normal = if len.is_finite() && len > 0.0 {
-                Some(n / len)
-            } else {
-                None
-            };
             let face_normal = (points[1] - points[0])
                 .cross(&(points[2] - points[0]))
                 .try_normalize(0.0);
             let mut triangle = Vector3::zeros();
             for corner in 0..3 {
                 let g = gradients[corner];
-                let mut normal = Vector3::new(g.dx, g.dy, g.dz);
-                let length = normal.norm();
-                if !length.is_finite() || length == 0.0 {
-                    // Cone tips and capsule poles have no unique derivative (or
-                    // contain 0 * NaN from an inactive distance term). Use the
-                    // selected face's interior derivative as the corner limit.
-                    normal = interior_normal?;
-                } else {
-                    normal /= length;
-                }
+                // Cone tips and capsule poles can have a singular derivative.
+                // Use the face's interior derivative as their corner limit.
+                let mut normal =
+                    normalize_gradient(Vector3::new(g.dx, g.dy, g.dz))
+                        .or(interior_normal)?;
                 // Frozen absolute-value branches can oppose a dynamic sign
                 // comparison at corners a few ulps across the surface. Keep
                 // the analytic direction in the face-interior hemisphere.

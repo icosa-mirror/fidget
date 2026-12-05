@@ -158,9 +158,45 @@ static int repeated_shape(void) {
     return 0;
 }
 
+static int scaled_surface_normals(void) {
+    FidgetNode nodes[] = {
+        {FIDGET_X,0,0,0,0,0}, {FIDGET_Y,0,0,0,0,0}, {FIDGET_Z,0,0,0,0,0},
+        {FIDGET_SQUARE,0,0,0,0,0}, {FIDGET_SQUARE,1,0,0,0,0}, {FIDGET_SQUARE,2,0,0,0,0},
+        {FIDGET_ADD,3,4,0,0,0}, {FIDGET_ADD,6,5,0,0,0}, {FIDGET_SQRT,7,0,0,0,0},
+        {FIDGET_CONSTANT,0,0,0,0,0.7f}, {FIDGET_SUBTRACT,8,9,0,0,0},
+        {FIDGET_PARAMETER,0,0,0,0,0}, {FIDGET_MULTIPLY,10,11,0,0,0}
+    };
+    FidgetShape *shape = NULL;
+    FidgetMesher *mesher = NULL;
+    FidgetBounds domain = {{-1,-1,-1}, {1,1,1}};
+    const float scales[] = {1e-24f, 1e20f};
+    CHECK(fidget_shape_compile(nodes, 13, 1, &shape) == FIDGET_OK);
+    CHECK(fidget_mesher_create(shape, &mesher) == FIDGET_OK);
+    fidget_shape_free(shape);
+    for (size_t i = 0; i < sizeof(scales) / sizeof(scales[0]); ++i) {
+        FidgetMesh *mesh = NULL;
+        FidgetMeshCounts counts;
+        CHECK(fidget_mesher_generate(mesher, &scales[i], 1, &domain, 5, &mesh) == FIDGET_OK);
+        CHECK(fidget_mesh_prepare_surface_normals(mesher, mesh) == FIDGET_OK);
+        CHECK(fidget_mesh_get_counts(mesh, &counts) == FIDGET_OK && counts.vertex_count > 0);
+        float *normals = malloc(counts.vertex_count * 3 * sizeof(float));
+        CHECK(normals != NULL);
+        CHECK(fidget_mesh_write_normals(mesh, normals, counts.vertex_count) == FIDGET_OK);
+        for (uint32_t v = 0; v < counts.vertex_count; ++v) {
+            const float *n = normals + 3 * v;
+            CHECK(fabsf(n[0]*n[0] + n[1]*n[1] + n[2]*n[2] - 1) < 0.001f);
+        }
+        free(normals);
+        fidget_mesh_free(mesh);
+    }
+    fidget_mesher_free(mesher);
+    return 0;
+}
+
 int main(void) {
     CHECK(parameterized_shape() == 0);
     CHECK(repeated_shape() == 0);
+    CHECK(scaled_surface_normals() == 0);
     FidgetMesh *mesh = NULL;
     FidgetMeshCounts counts = {0};
     FidgetBounds bounds = {0};
