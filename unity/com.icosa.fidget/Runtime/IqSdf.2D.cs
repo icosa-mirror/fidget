@@ -139,7 +139,7 @@ namespace Icosa.Fidget
         {
             var w=sqrt(r*r-h*h);p.x=abs(p.x);
             var s=max((h-r)*p.x*p.x+w*w*(h+r-2*p.y),h*p.x-w*p.y);
-            return choose(s.LessThan(0),length(p)-r,choose(p.x.LessThan(w),h-p.y,length(p-new Expression2(w,h))));
+            return choose(h.EqualTo(-r).Or(s.LessThan(0)),length(p)-r,choose(p.x.LessThan(w),h-p.y,length(p-new Expression2(w,h))));
         }
         public static Expression sdArc(Expression2 p,Expression2 sc,Expression ra,Expression rb)
         {

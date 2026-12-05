@@ -161,7 +161,7 @@ namespace Icosa.Fidget
         {
             var w=sqrt(r*r-h*h);var q=new Expression2(length(p.xz),p.y);
             var s=max((h-r)*q.x*q.x+w*w*(h+r-2*q.y),h*q.x-w*q.y);
-            return choose(s.LessThan(0),length(q)-r,choose(q.x.LessThan(w),h-q.y,length(q-new Expression2(w,h))));
+            return choose(h.EqualTo(-r).Or(s.LessThan(0)),length(q)-r,choose(q.x.LessThan(w),h-q.y,length(q-new Expression2(w,h))));
         }
         public static Expression sdCutHollowSphere(Expression3 p,Expression r,Expression h,Expression t)
         {

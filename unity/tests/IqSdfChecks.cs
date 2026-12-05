@@ -77,6 +77,14 @@ static partial class ShapeLibraryChecks
         // Surface/interior boundary regressions and important API conventions.
         var endpointFrustum = IqSdf.sdCappedCone(p, new Expression3(0), new Expression3(1, 2, 3), 0.25f, 0.4f);
         Near(Value(endpointFrustum, new Vector3(0.9f, 1.8f, 2.7f)), -0.1f * MathF.Sqrt(14));
+        var uncutSphere = s.CutSphere(1, -1);
+        var uncutDisk = s.CutCircle(1, -1);
+        foreach (float y in new[] { -2f, -1f, -0.5f, 0f, 0.5f, 1f, 2f })
+        {
+            var axis = new Vector3(0, y, 0);
+            Near(Value(uncutSphere, axis), MathF.Abs(y) - 1);
+            Near(Value(uncutDisk, axis), MathF.Abs(y) - 1);
+        }
         Near(Value(IqSdf.sdBoxFrame(p,new Expression3(1),0.1f),new Vector3(0.9f,0.9f,0)),-0.1f);
         Near(Value(IqSdf.sdBoxFrame(p,new Expression3(1),0.1f),Vector3.zero),MathF.Sqrt(2)*0.8f);
         Near(Value(IqSdf.sdRoundBox(p,new Expression3(1),0.2f),Vector3.zero),-1);
