@@ -75,6 +75,8 @@ static partial class ShapeLibraryChecks
             Approx(Value(bezier,q),bezierDistance,0.0005f,"Bezier closest point");
         }
         // Surface/interior boundary regressions and important API conventions.
+        var endpointFrustum = IqSdf.sdCappedCone(p, new Expression3(0), new Expression3(1, 2, 3), 0.25f, 0.4f);
+        Near(Value(endpointFrustum, new Vector3(0.9f, 1.8f, 2.7f)), -0.1f * MathF.Sqrt(14));
         Near(Value(IqSdf.sdBoxFrame(p,new Expression3(1),0.1f),new Vector3(0.9f,0.9f,0)),-0.1f);
         Near(Value(IqSdf.sdBoxFrame(p,new Expression3(1),0.1f),Vector3.zero),MathF.Sqrt(2)*0.8f);
         Near(Value(IqSdf.sdRoundBox(p,new Expression3(1),0.2f),Vector3.zero),-1);

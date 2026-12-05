@@ -141,8 +141,10 @@ namespace Icosa.Fidget
         }
         public static Expression sdCappedCone(Expression3 p,Expression3 a,Expression3 b,Expression ra,Expression rb)
         {
-            var rba=rb-ra;var baba=dot(b-a,b-a);var papa=dot(p-a,p-a);var paba=dot(p-a,b-a)/baba;
-            var x=sqrt(papa-paba*paba*baba);
+            var ba = b - a;
+            var pa = p - a;
+            var rba=rb-ra;var baba=dot2(ba);var paba=dot(pa,ba)/baba;
+            var x = length(pa - ba*paba);
             var cax=max(0,x-choose(paba.LessThan(0.5f),ra,rb));var cay=abs(paba-0.5f)-0.5f;
             var k=rba*rba+baba;var f=clamp((rba*(x-ra)+paba*baba)/k,0,1);
             var cbx=x-ra-f*rba;var cby=paba-f;
