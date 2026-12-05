@@ -373,8 +373,15 @@ pub unsafe extern "C" fn fidget_mesher_sample_v3(
         planar,
     } = sampling;
     let mut local_stats = FidgetSamplingReport::default();
-    let stats = unsafe { stats.as_mut() }.unwrap_or(&mut local_stats);
-    *stats = FidgetSamplingReport::default();
+    let stats = if stats.is_null() {
+        &mut local_stats
+    } else {
+        // C callers can supply uninitialized output storage.
+        unsafe {
+            stats.write(FidgetSamplingReport::default());
+            &mut *stats
+        }
+    };
     if out.is_null() {
         return INVALID_ARGUMENT;
     }
