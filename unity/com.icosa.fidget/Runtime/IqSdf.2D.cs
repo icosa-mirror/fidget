@@ -246,10 +246,12 @@ namespace Icosa.Fidget
             var side = (k * pos.x * pos.x - pos.y) * k;
             return length(pos - new Expression2(x, k*x*x)) * side.SignNonZero();
         }
+        /// <summary>Unsigned distance to a finite parabolic arc.</summary>
         public static Expression sdParabola(Expression2 pos,Expression wi,Expression he)
         {
             pos.x=abs(pos.x);var ik=wi*wi/he;var p=ik*(he-pos.y-0.5f*ik)/3;var q=pos.x*ik*ik/4;
-            var x=min(parabolaRoot(p,q),wi);return length(pos-new Expression2(x,he-x*x/ik))*sign(ik*(pos.y-he)+pos.x*pos.x);
+            var x=min(parabolaRoot(p,q),wi);
+            return length(pos-new Expression2(x,he-x*x/ik));
         }
         public static Expression sdBezier(Expression2 pos,Expression2 A,Expression2 B,Expression2 C)
         {

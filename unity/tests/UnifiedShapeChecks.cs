@@ -157,7 +157,7 @@ static partial class ShapeLibraryChecks
         NativeIqMesh(s, s.CutHollowSphere(0.6f, 0.1f, 0.09f), "builder cut hollow sphere");
         NativeIqMesh(s, s.SphereCavity(0.6f, 0.45f, 0.45f), "builder sphere cavity");
         NativeIqMesh(s, s.SolidAngle(0.65f, 0.8f), "builder solid angle");
-        NativeIqMesh(s, s.ExtrudeZExact(s.Intersect(s.ParabolaSegment(0.6f, 0.5f), s.RectangleExact(0.65f, 0.6f)), -0.12f, 0.12f), "builder parabola segment");
+        NativeIqMesh(s, s.ExtrudeZExact(s.Round(s.ParabolaSegment(0.6f, 0.5f), 0.035f), -0.12f, 0.12f), "builder parabola segment");
         NativeIqMesh(s, s.ExtrudeZExact(s.Intersect(s.Hyperbola(0.12f, 0.7f), s.RectangleExact(0.6f, 0.6f)), -0.12f, 0.12f), "builder hyperbola");
         NativeIqMesh(s, s.Pyramid(0.5f, 0.5f), "builder centered pyramid");
         NativeIqMesh(s, s.EllipsoidBound(new Expression3(0.5f, 0.65f, 0.35f)), "builder centered ellipsoid");

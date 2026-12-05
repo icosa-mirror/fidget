@@ -82,6 +82,11 @@ static partial class ShapeLibraryChecks
         Near(Value(IqSdf.sdEllipse(p.xy,new Expression2(1)),new Vector3(2,0,0)),1);
         foreach (float curvature in new[] { 0.03f, 0.12f, 0.5f })
             Near(Value(s.Hyperbola(curvature, 0.7f), Vector3.zero), MathF.Sqrt(2 * curvature));
+        var arc = s.ParabolaSegment(1, 1);
+        Near(Value(arc, new Vector3(0.5f, 0.75f, 0)), 0);
+        Near(Value(arc, new Vector3(1, 0, 0)), 0);
+        foreach (float y in new[] { -3.1f, -3f, -2.9f })
+            Near(Value(arc, new Vector3(2, y, 0)), MathF.Sqrt(1 + y*y));
         Near(Value(IqSdf.sdBezier(p.xy,new Expression2(-1,0),new Expression2(0,0),new Expression2(1,0)),new Vector3(0,1,0)),1);
         Near(Value(IqSdf.opSubtraction(-1,0.4f),Vector3.zero),1);
         Near(Value(IqSdf.opSmoothUnion(s.X,s.Y,0.2f),Vector3.zero),-0.2f);

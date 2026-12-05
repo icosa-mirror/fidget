@@ -186,6 +186,7 @@ namespace Icosa.Fidget
         public Expression Ellipse(Expression2 radii) => IqSdf.sdEllipse(ProfilePosition, radii);
         /// <summary>Signed distance to the infinite parabola Y=curvature*X^2.</summary>
         public Expression Parabola(Expression curvature) => IqSdf.sdParabola(ProfilePosition, curvature);
+        /// <summary>Unsigned distance to the arc from (-halfWidth, 0) to (halfWidth, 0). Use Round for a stroke.</summary>
         public Expression ParabolaSegment(Expression halfWidth, Expression height) => IqSdf.sdParabola(ProfilePosition, halfWidth, height);
         /// <summary>Unsigned distance to a quadratic Bezier curve; use Round for a stroke.</summary>
         public Expression Bezier(Expression2 start, Expression2 control, Expression2 end) => IqSdf.sdBezier(ProfilePosition, start, control, end);

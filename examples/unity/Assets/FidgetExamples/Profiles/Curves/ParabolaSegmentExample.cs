@@ -14,7 +14,8 @@ namespace FidgetExamples
             var halfWidth = s.Parameter(mesh => mesh.HalfWidth);
             var halfDepth = s.Parameter(mesh => mesh.HalfDepth);
             var amount = s.Parameter(mesh => mesh.Height);
-            return s.ExtrudeZExact(s.Intersect(s.ParabolaSegment(halfWidth, amount), s.RectangleExact(0.65f, 0.6f)), -halfDepth, halfDepth);
+            var stroke = s.Round(s.ParabolaSegment(halfWidth, amount), 0.035f);
+            return s.ExtrudeZExact(s.Intersect(stroke, s.RectangleExact(0.65f, 0.6f)), -halfDepth, halfDepth);
         }
     }
 }
