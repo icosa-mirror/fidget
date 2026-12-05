@@ -279,7 +279,9 @@ namespace Icosa.Fidget
             var p=(he-pos.y-0.25f/he)/(6*he);var q=pos.x/(he*he*16);var h=q*q-p*p*p;
             var r0=sqrt(h);var x0=pow(q+r0,1f/3)-pow(abs(q-r0),1f/3)*sign(r0-q);
             var r1=sqrt(p);var x1=2*r1*cos(acos(q/(p*r1))/3);
-            var x=min(choose(h.GreaterThan(0),x0,x1),Mathf.Sqrt(2)/2);
+            var zeroRoot = p.EqualTo(0).And(q.EqualTo(0));
+            var root = choose(zeroRoot, 0, choose(h.GreaterThan(0),x0,x1));
+            var x=min(root,Mathf.Sqrt(2)/2);
             var z=new Expression2(x,he*(1-2*x*x))-pos;return length(z)*sign(z.y);
         }
         public static Expression sdTunnel(Expression2 p,Expression2 wh)

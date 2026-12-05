@@ -95,6 +95,9 @@ static partial class ShapeLibraryChecks
         Near(Value(verticalEllipse, new Vector3(0, -1.5f, 0)), -0.5f);
         Near(Value(horizontalEllipse, new Vector3(0.75f, 0, 0)), -MathF.Sqrt(0.8125f));
         Near(Value(horizontalEllipse, new Vector3(2.5f, 0, 0)), 0.5f);
+        var cross = s.BlobbyCross(0.5f);
+        Near(Value(cross, new Vector3(0.5f, 0.5f, 0)), 0.5f);
+        Near(Value(cross, new Vector3(-0.5f, 0.5f, 0)), 0.5f);
         Near(Value(IqSdf.sdEllipse(p.xy,new Expression2(1)),new Vector3(2,0,0)),1);
         foreach (float curvature in new[] { 0.03f, 0.12f, 0.5f })
             Near(Value(s.Hyperbola(curvature, 0.7f), Vector3.zero), MathF.Sqrt(2 * curvature));
