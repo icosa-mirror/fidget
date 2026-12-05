@@ -306,7 +306,10 @@ namespace Icosa.Fidget
             var m0=sqrt(-r);var u0=m0*cos(acos(q/(r*m0))/3);
             var m1=pow(sqrt(h)-q,1f/3);var u1=(m1-r/m1)/2;var u=choose(h.LessThan(0),u0,u1);
             var w=sqrt(u+x2);var b=k*p.y-x2*p.x*2;
-            var t=p.x/4-w+sqrt(2*x2-u+b/w/4);t=max(t,sqrt(he*he*0.5f+k)-he/Mathf.Sqrt(2));
+            var center = p.x.EqualTo(0).And(p.y.EqualTo(0));
+            // At the origin, t^2 + (k/t)^2 has its minimum at t = sqrt(k).
+            var t = choose(center, sqrt(k), p.x/4-w+sqrt(2*x2-u+b/w/4));
+            t=max(t,sqrt(he*he*0.5f+k)-he/Mathf.Sqrt(2));
             var d=length(p-new Expression2(t,k/t));return choose((p.x*p.y).LessThan(k),d,-d);
         }
         public static Expression sdfCoolS(Expression2 p)
