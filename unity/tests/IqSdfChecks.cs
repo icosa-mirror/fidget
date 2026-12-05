@@ -89,6 +89,12 @@ static partial class ShapeLibraryChecks
         Near(Value(IqSdf.sdBoxFrame(p,new Expression3(1),0.1f),Vector3.zero),MathF.Sqrt(2)*0.8f);
         Near(Value(IqSdf.sdRoundBox(p,new Expression3(1),0.2f),Vector3.zero),-1);
         Near(Value(IqSdf.sdEllipse(p.xy,new Expression2(1.3f,0.7f)),Vector3.zero),-0.7f);
+        var horizontalEllipse = s.Ellipse(new Expression2(2, 1));
+        var verticalEllipse = s.Ellipse(new Expression2(1, 2));
+        Near(Value(horizontalEllipse, new Vector3(1.5f, 0, 0)), -0.5f);
+        Near(Value(verticalEllipse, new Vector3(0, -1.5f, 0)), -0.5f);
+        Near(Value(horizontalEllipse, new Vector3(0.75f, 0, 0)), -MathF.Sqrt(0.8125f));
+        Near(Value(horizontalEllipse, new Vector3(2.5f, 0, 0)), 0.5f);
         Near(Value(IqSdf.sdEllipse(p.xy,new Expression2(1)),new Vector3(2,0,0)),1);
         foreach (float curvature in new[] { 0.03f, 0.12f, 0.5f })
             Near(Value(s.Hyperbola(curvature, 0.7f), Vector3.zero), MathF.Sqrt(2 * curvature));

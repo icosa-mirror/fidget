@@ -229,7 +229,14 @@ namespace Icosa.Fidget
             var co1=(ry1/sqrt(rm-rx1)+2*g/rm-m)/2;
             var co=choose(d.LessThan(0),co0,co1);var r=ab*new Expression2(co,sqrt(1-co*co));
             var center=p.x.EqualTo(0).And(p.y.EqualTo(0));
-            return choose(center,-min(ab.x,ab.y),choose(circular,length(p)-ab.x,length(r-p)*sign(p.y-r.y)));
+            // On the major axis, minimize squared distance in the cosine of
+            // the angle from the major tip. The general roots can coincide here.
+            var majorAxis = p.x.EqualTo(0).And(ab.y.GreaterThan(ab.x));
+            var majorCos = min(ab.y*p.y/l, 1);
+            var majorPoint = ab*new Expression2(sqrt(1-majorCos*majorCos), majorCos);
+            var majorDistance = length(majorPoint-p)*choose(p.y.LessThan(ab.y), -1, 1);
+            var distance = choose(majorAxis, majorDistance, length(r-p)*sign(p.y-r.y));
+            return choose(center,-min(ab.x,ab.y),choose(circular,length(p)-ab.x,distance));
         }
         private static Expression parabolaRoot(Expression p,Expression q)
         {
