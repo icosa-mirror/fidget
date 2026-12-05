@@ -18,9 +18,13 @@ The same package supports the iOS device and simulator SDKs. To install from a
 download, use the `fidget-unity.tgz` asset from a Unity release in Package Manager.
 The package includes the native libraries and requires no Rust installation.
 
-The committed example project uses Unity 6000.6.0f1 and URP 17.6.0. The runtime
-package requires Unity 6.3 or later. Import **Examples** from this package's Samples
-tab for the scripts and scenes described below.
+Fidget requires Unity 6.3 or later and the Universal Render Pipeline (URP).
+Package Manager installs URP with Fidget. Use a URP project or assign a URP
+Pipeline Asset in **Project Settings > Graphics** before importing **Examples**
+from the package's Samples tab. Check that any render pipeline override for the
+active quality level also uses URP.
+
+The committed example project uses Unity 6000.6.0f1 and URP 17.6.0.
 
 ## Component workflow
 

@@ -4,7 +4,9 @@
       "version": "file:../../../unity/com.icosa.fidget",
       "depth": 0,
       "source": "local",
-      "dependencies": {}
+      "dependencies": {
+        "com.unity.render-pipelines.universal": "17.3.0"
+      }
     },
     "com.unity.burst": {
       "version": "2.0.0",
