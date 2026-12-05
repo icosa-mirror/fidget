@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import subprocess
 import tarfile
@@ -13,6 +14,12 @@ def git(directory, *args, capture=False):
     result = subprocess.run(['git', '-C', str(directory), *args], check=True,
                             text=True, capture_output=capture)
     return result.stdout.strip() if capture else None
+
+
+def stable_version(version):
+    if not re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)', version):
+        raise ValueError(f'Expected a stable UPM version, got {version!r}')
+    return tuple(map(int, version.split('.')))
 
 
 def main():
@@ -38,6 +45,7 @@ def main():
         manifest = json.loads((package / 'package.json').read_text())
         if manifest['name'] != 'com.icosa.fidget':
             raise ValueError('Unexpected package identity')
+        stable_version(manifest['version'])
         if (package / '.git').exists():
             raise ValueError('Package must not contain Git repository metadata')
         libraries = [p for p in package.rglob('*') if p.suffix in ('.dll', '.so', '.dylib', '.a')]
@@ -94,6 +102,9 @@ def main():
         exists = git(checkout, 'ls-remote', '--heads', 'origin', f'refs/heads/{branch}', capture=True)
         if exists:
             git(checkout, 'fetch', '--depth', '1', 'origin', branch)
+            published = json.loads(git(checkout, 'show', 'FETCH_HEAD:package.json', capture=True))['version']
+            if stable_version(version) < stable_version(published):
+                parser.error(f'{branch} already serves {published}; refusing to publish older version {version}')
             git(checkout, 'checkout', '-B', branch, 'FETCH_HEAD')
             git(checkout, 'rm', '-r', '--ignore-unmatch', '.')
         else:
