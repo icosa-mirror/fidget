@@ -187,28 +187,86 @@ namespace Icosa.Fidget.Editor
         {
             var checkout = FindCheckout();
             if (checkout.root == null) return;
-            string platform = report.summary.platform switch
-            {
-                BuildTarget.StandaloneWindows64 => "Windows",
-                BuildTarget.StandaloneOSX => "macOS",
-                BuildTarget.StandaloneLinux64 => "Linux",
-                BuildTarget.Android => "Android",
-                BuildTarget.iOS => "iOS",
-                _ => null,
-            };
-            if (platform == null) return;
-
-            string directory = Path.Combine(checkout.runtime, "Plugins", platform);
+            var target = report.summary.platform;
+            if (target is not (BuildTarget.StandaloneWindows or BuildTarget.StandaloneWindows64 or
+                BuildTarget.StandaloneOSX or BuildTarget.StandaloneLinux64 or BuildTarget.Android or BuildTarget.iOS))
+                return;
             string inputs = NativeBuildInputs.Fingerprint(checkout.root);
             string openedInputs = SessionState.GetString(SessionInputs, "");
             if (openedInputs.Length != 0 && openedInputs != inputs)
                 throw new BuildFailedException("Fidget sources changed while Unity was open. Restart the Editor before building.");
 
-            var records = Directory.Exists(directory)
-                ? Directory.GetFiles(directory, "*BUILD-INFO.txt", SearchOption.AllDirectories)
-                : Array.Empty<string>();
-            if (records.Length == 0 || records.Any(info => !NativeBuildInputs.Matches(info, inputs)))
-                throw new BuildFailedException("The player needs native Fidget plugins built from this checkout. See examples/unity/README.md.");
+            CheckPlayerPlugins(Path.Combine(checkout.runtime, "Plugins"), target, inputs);
+        }
+
+        internal static void CheckPlayerPlugins(string plugins, BuildTarget target, string inputs)
+        {
+            void Require(string library, string info = null, string legacyTarget = null)
+            {
+                var path = Path.Combine(plugins, library);
+                var record = info == null ? Path.Combine(Path.GetDirectoryName(path), "BUILD-INFO.txt") : Path.Combine(plugins, info);
+                if (!File.Exists(path) || !NativeBuildInputs.Matches(record, inputs) ||
+                    (legacyTarget != null && !File.ReadLines(record).Contains("Target: " + legacyTarget)))
+                    throw new BuildFailedException($"Missing matching Fidget player plugin: {library}. See examples/unity/README.md.");
+            }
+
+            string DesktopArchitecture() => EditorUserBuildSettings.GetPlatformSettings(
+                BuildPipeline.GetBuildTargetName(target), "Architecture")?.ToLowerInvariant();
+
+            BuildFailedException Unsupported(string architecture) =>
+                new BuildFailedException($"Fidget has no native player plugin for {target} architecture {architecture}.");
+
+            switch (target)
+            {
+                case BuildTarget.Android:
+                    var android = PlayerSettings.Android.targetArchitectures;
+                    const AndroidArchitecture supported = AndroidArchitecture.ARM64 | AndroidArchitecture.X86_64;
+                    if (android == 0 || (android & ~supported) != 0) throw Unsupported(android.ToString());
+                    if ((android & AndroidArchitecture.ARM64) != 0) Require("Android/ARM64/libfidget_native.so");
+                    if ((android & AndroidArchitecture.X86_64) != 0) Require("Android/x86_64/libfidget_native.so");
+                    break;
+                case BuildTarget.StandaloneOSX:
+                    switch (DesktopArchitecture())
+                    {
+                        case null:
+                        case "":
+                        case "arm64":
+                            Require("macOS/ARM64/libfidget_native.dylib");
+                            break;
+                        case "x64":
+                            Require("macOS/x86_64/libfidget_native.dylib");
+                            break;
+                        case "x64arm64":
+                            Require("macOS/ARM64/libfidget_native.dylib");
+                            Require("macOS/x86_64/libfidget_native.dylib");
+                            break;
+                        default:
+                            throw Unsupported(DesktopArchitecture());
+                    }
+                    break;
+                case BuildTarget.StandaloneWindows:
+                    throw Unsupported("x86");
+                case BuildTarget.StandaloneWindows64:
+                    var windows = DesktopArchitecture();
+                    if (!string.IsNullOrEmpty(windows) && windows != "x64") throw Unsupported(windows);
+                    Require("Windows/x86_64/fidget_native.dll");
+                    break;
+                case BuildTarget.StandaloneLinux64:
+                    Require("Linux/x86_64/libfidget_native.so");
+                    break;
+                case BuildTarget.iOS:
+                    bool simulator = PlayerSettings.iOS.sdkVersion == iOSSdkVersion.SimulatorSDK;
+                    if (simulator && PlayerSettings.iOS.simulatorSdkArchitecture != AppleMobileArchitectureSimulator.ARM64)
+                        throw Unsupported(PlayerSettings.iOS.simulatorSdkArchitecture.ToString());
+                    string slice = simulator ? "ios-arm64-simulator" : "ios-arm64";
+                    string rustTarget = simulator ? "aarch64-apple-ios-sim" : "aarch64-apple-ios";
+                    const string framework = "iOS/FidgetNative.xcframework";
+                    if (Directory.Exists(Path.Combine(plugins, framework)))
+                        Require($"{framework}/{slice}/libfidget_native.a", $"iOS/{rustTarget}-BUILD-INFO.txt");
+                    else
+                        Require("iOS/libfidget_native.a", legacyTarget: rustTarget);
+                    break;
+            }
         }
     }
 }
