@@ -99,6 +99,7 @@ def main():
     git(checkout, 'config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com')
     updates = []
     for branch, package, version in prepared:
+        published = None
         exists = git(checkout, 'ls-remote', '--heads', 'origin', f'refs/heads/{branch}', capture=True)
         if exists:
             git(checkout, 'fetch', '--depth', '1', 'origin', branch)
@@ -114,6 +115,8 @@ def main():
         if not git(checkout, 'diff', '--cached', '--name-only', capture=True):
             print(f'{branch}: package already current')
             continue
+        if version == published:
+            parser.error(f'{branch} already serves different package contents at version {version}; bump the version before publishing')
         git(checkout, 'commit', '-m', f'Keep UPM consumers on matching Fidget {version} libraries from native CI run {args.run_id}')
         updates.append(f'refs/heads/{branch}:refs/heads/{branch}')
     if updates:
