@@ -79,6 +79,10 @@ static partial class ShapeLibraryChecks
         Near(Value(endpointFrustum, new Vector3(0.9f, 1.8f, 2.7f)), -0.1f * MathF.Sqrt(14));
         var uncutSphere = s.CutSphere(1, -1);
         var uncutDisk = s.CutCircle(1, -1);
+        var hollowPole = s.CutHollowSphere(1, -1, 0.1f);
+        Near(Value(hollowPole, new Vector3(0, 1, 0)), 1.9f);
+        Near(Value(hollowPole, new Vector3(0, -1, 0)), -0.1f);
+        Near(Value(hollowPole, new Vector3(0.04f, 1, 0)), MathF.Sqrt(4 + 0.04f*0.04f) - 0.1f);
         foreach (float y in new[] { -2f, -1f, -0.5f, 0f, 0.5f, 1f, 2f })
         {
             var axis = new Vector3(0, y, 0);

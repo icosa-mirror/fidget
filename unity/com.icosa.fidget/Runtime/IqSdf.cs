@@ -166,7 +166,8 @@ namespace Icosa.Fidget
         public static Expression sdCutHollowSphere(Expression3 p,Expression r,Expression h,Expression t)
         {
             var w=sqrt(r*r-h*h);var q=new Expression2(length(p.xz),p.y);
-            return choose((h*q.x).LessThan(w*q.y),length(q-new Expression2(w,h)),abs(length(q)-r))-t;
+            var distance = choose((h*q.x).LessThan(w*q.y),length(q-new Expression2(w,h)),abs(length(q)-r));
+            return choose(h.EqualTo(-r), length(p - new Expression3(0, h, 0)), distance) - t;
         }
         public static Expression sdDeathStar(Expression3 p2,Expression ra,Expression rb,Expression d)
         {
